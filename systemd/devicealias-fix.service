@@ -5,10 +5,22 @@ After=network.target
 
 [Service]
 Type=simple
+
+# --- ДОБАВЛЕННЫЕ СТРОКИ ---
+# Читаем конфиг для Debian-подобных систем (Astra Linux, РЕД ОС в режиме совместимости)
+EnvironmentFile=-/etc/default/devicealias-fix
+# Читаем конфиг для RPM-подобных систем (РЕД ОС, ROSA, CentOS)
+EnvironmentFile=-/etc/sysconfig/devicealias-fix
+# --------------------------
+
 ExecStart=/usr/bin/node /usr/share/devicealias-fix/src/backend/server.js
 Restart=on-failure
 RestartSec=5
 User=root
+
+# Безопасность: ограничиваем доступ к файловой системе (опционально, но рекомендуется для Astra Linux SE)
+ProtectSystem=strict
+ReadWritePaths=/var/log/devicealias-fix /etc/devicealias-fix /etc/udev/rules.d
 
 [Install]
 WantedBy=multi-user.target

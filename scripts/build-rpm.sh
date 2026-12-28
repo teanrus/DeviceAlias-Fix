@@ -100,9 +100,12 @@ exec /usr/bin/node /usr/share/devicealias-fix/src/backend/server.js "$@"
 EOF
 chmod 755 "${PACKAGE_ROOT}/usr/bin/${PACKAGE_NAME}"
 
-# Конфиг по умолчанию
-cat > "${PACKAGE_ROOT}/etc/default/${PACKAGE_NAME}" << EOF
-# DeviceAlias-Fix конфигурация
+# Создаем директорию sysconfig для RPM-систем
+mkdir -p "${PACKAGE_ROOT}/etc/sysconfig"
+
+# Конфиг по умолчанию для RPM-систем
+cat > "${PACKAGE_ROOT}/etc/sysconfig/${PACKAGE_NAME}" << EOF
+# DeviceAlias-Fix конфигурация (РЕД ОС / RPM-based)
 PORT=18080
 HOST=127.0.0.1
 LOG_LEVEL=info
@@ -126,32 +129,40 @@ Summary:        Универсальный инструмент назначен
 License:        MIT
 URL:            https://github.com/teanrus/DeviceAlias-Fix
 BuildArch:      noarch
+# Явная зависимость от nodejs и systemd для корректной установки
+Requires:       nodejs >= 18.0.0, systemd, udev
 
 %description
 Универсальный инструмент назначения постоянных псевдонимов USB-устройствам
-(сканеры и принтеры) для Astra Linux и RPM-дистрибутивов.
+(сканеры и принтеры) для Astra Linux и RPM-дистрибутивов (РЕД ОС, ROSA).
 
 %prep
 %setup -q
 
 %install
 rm -rf %{buildroot}
+
+# Создаем структуру директорий в buildroot
 mkdir -p %{buildroot}/usr/share/${PACKAGE_NAME}/src/backend
 mkdir -p %{buildroot}/usr/share/${PACKAGE_NAME}/node_modules
 mkdir -p %{buildroot}/usr/share/${PACKAGE_NAME}/frontend/dist
 mkdir -p %{buildroot}/usr/bin
-mkdir -p %{buildroot}/etc/default
+mkdir -p %{buildroot}/etc/sysconfig
 mkdir -p %{buildroot}/etc/${PACKAGE_NAME}/profiles
 mkdir -p %{buildroot}/etc/udev/rules.d
 mkdir -p %{buildroot}/lib/systemd/system
 mkdir -p %{buildroot}/var/log/${PACKAGE_NAME}
 
+# Копируем файлы из исходного дерева (которое было запаковано в tar.gz)
 cp -a %{_builddir}/${PACKAGE_NAME}-${APP_VERSION}/usr/share/${PACKAGE_NAME}/src/backend/* %{buildroot}/usr/share/${PACKAGE_NAME}/src/backend/
 cp -a %{_builddir}/${PACKAGE_NAME}-${APP_VERSION}/usr/share/${PACKAGE_NAME}/node_modules/* %{buildroot}/usr/share/${PACKAGE_NAME}/node_modules/
 cp %{_builddir}/${PACKAGE_NAME}-${APP_VERSION}/usr/share/${PACKAGE_NAME}/package.json %{buildroot}/usr/share/${PACKAGE_NAME}/
 cp -a %{_builddir}/${PACKAGE_NAME}-${APP_VERSION}/usr/share/${PACKAGE_NAME}/frontend/dist/* %{buildroot}/usr/share/${PACKAGE_NAME}/frontend/dist/
 cp %{_builddir}/${PACKAGE_NAME}-${APP_VERSION}/usr/bin/${PACKAGE_NAME} %{buildroot}/usr/bin/${PACKAGE_NAME}
-cp %{_builddir}/${PACKAGE_NAME}-${APP_VERSION}/etc/default/${PACKAGE_NAME} %{buildroot}/etc/default/${PACKAGE_NAME}
+
+# ВАЖНО: Копируем конфиг именно в sysconfig для RPM!
+cp %{_builddir}/${PACKAGE_NAME}-${APP_VERSION}/etc/sysconfig/${PACKAGE_NAME} %{buildroot}/etc/sysconfig/${PACKAGE_NAME}
+
 cp %{_builddir}/${PACKAGE_NAME}-${APP_VERSION}/etc/${PACKAGE_NAME}/profiles/profiles.json %{buildroot}/etc/${PACKAGE_NAME}/profiles/profiles.json
 cp %{_builddir}/${PACKAGE_NAME}-${APP_VERSION}/etc/udev/rules.d/* %{buildroot}/etc/udev/rules.d/
 cp %{_builddir}/${PACKAGE_NAME}-${APP_VERSION}/lib/systemd/system/* %{buildroot}/lib/systemd/system/
@@ -162,26 +173,34 @@ mkdir -p /var/log/${PACKAGE_NAME}
 mkdir -p /etc/${PACKAGE_NAME}/profiles
 chown -R root:root /var/log/${PACKAGE_NAME}
 chmod 755 /var/log/${PACKAGE_NAME}
+
+# Перезагрузка демонов и правил
 systemctl daemon-reload 2>/dev/null || true
 systemctl enable ${PACKAGE_NAME}.service 2>/dev/null || true
 udevadm control --reload-rules 2>/dev/null || true
+udevadm trigger 2>/dev/null || true
 
 %postun
-systemctl disable ${PACKAGE_NAME}.service 2>/dev/null || true
-systemctl daemon-reload 2>/dev/null || true
+if [ \$1 -eq 0 ]; then
+    # Полное удаление (uninstall)
+    systemctl disable ${PACKAGE_NAME}.service 2>/dev/null || true
+    systemctl daemon-reload 2>/dev/null || true
+fi
 
 %files
+# Макрос %config(noreplace) защищает пользовательские настройки от перезаписи при обновлении!
+%config(noreplace) /etc/sysconfig/${PACKAGE_NAME}
 /usr/share/${PACKAGE_NAME}
 /usr/bin/${PACKAGE_NAME}
-/etc/default/${PACKAGE_NAME}
 /etc/${PACKAGE_NAME}
 /etc/udev/rules.d/10-da-*
 /lib/systemd/system/${PACKAGE_NAME}.service
-/var/log/${PACKAGE_NAME}
+%dir /var/log/${PACKAGE_NAME}
 
 %changelog
-* $(date -u +%a\ %b\ %d\ %Y) Konstantin Aristov <teanrus@users.sourceforge.net> - ${APP_VERSION}-${PACKAGE_RELEASE}
-- Initial release
+* $(date -u +%a\ %b\ %d\ %Y) Tyan Ruslan <teanrus@gmail.com> - ${APP_VERSION}-${PACKAGE_RELEASE}
+- Initial release for RPM-based distributions (РЕД ОС, ROSA)
+- Added proper sysconfig support and %config(noreplace)
 EOF
 
 # Сборка RPM

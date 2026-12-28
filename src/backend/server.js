@@ -30,8 +30,13 @@ const pkg = JSON.parse(readFileSync(join(__dirname, '..', '..', 'package.json'),
 const APP_VERSION = pkg.version;
 
 const app = express();
-const PORT = 18080;
-const HOST = '127.0.0.1';
+// Читаем из переменных окружения (которые передал systemd), 
+// либо используем значения по умолчанию, если файл конфига отсутствует или пуст.
+const PORT = process.env.PORT || 18080;
+const HOST = process.env.HOST || '127.0.0.1';
+const LOG_LEVEL = process.env.LOG_LEVEL || 'info';
+// const PORT = 18080;
+// const HOST = '127.0.0.1';
 
 // Middleware
 app.use(cors());

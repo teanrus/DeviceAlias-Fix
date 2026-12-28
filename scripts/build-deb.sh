@@ -104,9 +104,9 @@ exec /usr/bin/node /usr/share/devicealias-fix/src/backend/server.js "$@"
 EOF
 chmod 755 "$PACKAGE_ROOT/usr/bin/${PACKAGE_NAME}"
 
-# Конфиг по умолчанию
+# Конфиг по умолчанию для DEB-систем
 cat > "$PACKAGE_ROOT/etc/default/${PACKAGE_NAME}" << EOF
-# DeviceAlias-Fix конфигурация
+# DeviceAlias-Fix конфигурация (Astra Linux / Debian)
 PORT=18080
 HOST=127.0.0.1
 LOG_LEVEL=info
