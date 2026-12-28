@@ -11,7 +11,6 @@ PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 
 PACKAGE_NAME="devicealias-fix"
 BUILD_DIR="$(mktemp -d)"
-PACKAGE_ROOT="$BUILD_DIR/${PACKAGE_NAME}-${APP_VERSION}"
 
 cleanup() {
     rm -rf "$BUILD_DIR"
@@ -21,7 +20,7 @@ trap cleanup EXIT
 # Переходим в корень проекта перед чтением package.json
 cd "$PROJECT_DIR"
 
-# Версия из package.json или из переменной окружения
+# 1. Сначала вычисляем версию
 if [ -n "${VERSION:-}" ]; then
     APP_VERSION="$VERSION"
 else
@@ -31,6 +30,9 @@ fi
 PACKAGE_RELEASE="$(node -p "JSON.parse(require('node:fs').readFileSync('package.json', 'utf8')).packageRelease")"
 VERSION="${APP_VERSION}-${PACKAGE_RELEASE}"
 OUTPUT_DIR="$PROJECT_DIR/dist/packages"
+
+# 2. И только теперь безопасно используем APP_VERSION
+PACKAGE_ROOT="$BUILD_DIR/${PACKAGE_NAME}-${APP_VERSION}"
 
 echo "=========================================="
 echo "Сборка RPM-пакета: ${PACKAGE_NAME} ${VERSION}"
@@ -45,16 +47,7 @@ fi
 # Установка всех зависимостей (включая devDependencies, необходимые для Vite)
 npm ci || npm install
 
-# npm ci --omit=dev 2>/dev/null || npm install --omit=dev
-
 # Сборка фронтенда
-# cd "$PROJECT_DIR/src/frontend"
-# npm install --silent 2>/dev/null
-# npx vite build 2>/dev/null
-# cd "$PROJECT_DIR"
-
-# Сборка фронтенда через скрипт из корневого package.json
-# Это гарантирует правильный контекст и наличие всех инструментов
 npm run build:frontend
 
 # Создание директорий пакета
