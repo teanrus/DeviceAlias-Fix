@@ -1,9 +1,8 @@
 # DeviceAlias-Fix
 
-Назначение постоянных псевдонимов USB-устройствам (сканеры и принтеры) для Astra Linux и RPM-дистрибутивов
+Назначение постоянных псевдонимов USB-устройствам (сканеры и принтеры) для Astra Linux
 
 [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.0.0-FF6600?style=for-the-badge)](package.json)
 [![Documentation](https://img.shields.io/badge/MANUAL-Документация-8A2BE2?style=for-the-badge&logo=read-the-docs&logoColor=white)](/manual/README.md)
 
 ![banner](assets/devicealias-fix.png)
@@ -40,7 +39,7 @@
 
 | Компонент | Минимальная версия | Примечание |
 | ----------- | ------------------- | ------------ |
-| Операционная система | ALSE 1.8, РЕД ОС 7.3+, ROSA 2021.1+ | На базе DEB или RPM |
+| Операционная система | Astra Linux SE 1.8 (1.8.4–1.8.7) | Протестировано |
 | Node.js | >= 18.0.0 | Для запуска приложения |
 | Права доступа | Root (sudo) | Обязательны для настройки udev |
 
@@ -48,15 +47,14 @@
 
 ```bash
 # Обязательные пакеты
-sane-backends          # Библиотека сканирования
-sane-backends-drivers-scanners  # Драйверы сканеров
-udev                   # Управление устройствами
-libusb-1.0-0           # Доступ к USB
-rsync                  # Дополнительная утилита
+libsane1           # Библиотека сканирования (в Astra Linux)
+sane-utils         # Утилиты SANE
+udev               # Управление устройствами
+libusb-1.0-0       # Доступ к USB
 
 # Для принтеров
-cups                   # Common UNIX Printing System
-cups-client            # Утилиты CUPS
+cups               # Common UNIX Printing System
+cups-client        # Утилиты CUPS
 ```
 
 ---
@@ -65,28 +63,12 @@ cups-client            # Утилиты CUPS
 
 ### Способ 1: Из пакета (рекомендуется)
 
-**DEB-дистрибутивы (Astra Linux, РЕД ОС, Debian, Ubuntu):**
-
 ```bash
 # Сборка пакета
 bash ./scripts/build-deb.sh
 
 # Установка
-sudo apt install ./dist/deb/devicealias-fix_1.0.0_all.deb
-
-# Запуск службы
-sudo systemctl start devicealias-fix
-sudo systemctl enable devicealias-fix
-```
-
-**RPM-дистрибутивы (РЕД ОС, ROSA, CentOS, RHEL):**
-
-```bash
-# Сборка пакета
-bash ./scripts/build-rpm.sh
-
-# Установка
-sudo dnf install ./devicealias-fix-1.0.0-1.noarch.rpm
+sudo apt install ./dist/packages/devicealias-fix_*.deb
 
 # Запуск службы
 sudo systemctl start devicealias-fix
@@ -111,6 +93,48 @@ sudo npm start
 ```
 
 После настройки откройте в браузере: `http://localhost:18080`
+
+---
+
+## 🗑️ Удаление
+
+### Из пакета
+
+Сначала остановите службу:
+
+```bash
+sudo systemctl stop devicealias-fix
+sudo apt remove devicealias-fix
+sudo systemctl daemon-reload
+```
+
+Проверьте, что служба больше не запущена:
+
+```bash
+sudo systemctl status devicealias-fix
+curl -s http://127.0.0.1:18080/api/health
+```
+
+### Из исходников
+
+```bash
+# Остановка службы
+sudo systemctl stop devicealias-fix
+
+# Удаление файлов
+sudo rm -rf /usr/share/devicealias-fix /usr/bin/devicealias-fix
+
+# Удаление службы (если переопределена в /etc)
+sudo rm -f /etc/systemd/system/devicealias-fix.service
+sudo rm -f /lib/systemd/system/devicealias-fix.service
+
+# Перезагрузка systemd
+sudo systemctl daemon-reload
+
+# Очистка правил udev и логов (по желанию)
+sudo rm -f /etc/udev/rules.d/10-da-*.rules
+sudo rm -rf /etc/devicealias-fix /var/log/devicealias-fix
+```
 
 ---
 
@@ -143,7 +167,7 @@ cat /var/log/devicealias-fix/devicealias-fix.log
 ```txt
 DeviceAlias-Fix/
 ├── src/
-│   ├── frontend/                    # React + TypeScript + Vite
+│   ├── frontend/                    # React + Vite
 │   │   ├── components/              # UI-компоненты
 │   │   ├── services/                # API-клиент
 │   │   └── src/                     # Исходники React
@@ -174,7 +198,7 @@ DeviceAlias-Fix/
 │
 ├── scripts/
 │   ├── build-deb.sh                 # Сборка DEB-пакета
-│   └── build-rpm.sh                 # Сборка RPM-пакета
+│   └── build-rpm.sh                 # Сборка RPM-пакета (в разработке)
 │
 ├── udev-rules/
 │   └── 99-devicealias-fix.rules     # Базовое правило udev
@@ -190,17 +214,15 @@ DeviceAlias-Fix/
 
 ## 🖥️ Поддерживаемые платформы
 
-### Проверенные операционные системы
+### Протестировано
 
 - **Astra Linux SE 1.8** (выпуски 1.8.4–1.8.7)
-- **РЕД ОС 7.3 и 8+**
-- **ROSA 2021.1+**
 
-### Дополнительная совместимость
+### В планах
 
-- Debian и Ubuntu — DEB-пакеты
-- CentOS, RHEL, Fedora, Rocky, AlmaLinux — RPM-пакеты
-- Альт, РОСА — через RPM
+- РЕД ОС
+- ROSA
+- Другие DEB/RPM-дистрибутивы
 
 ---
 
@@ -208,7 +230,6 @@ DeviceAlias-Fix/
 
 - Приложение работает локально: Backend API привязан к `127.0.0.1`
 - Веб-интерфейс доступен через локальный сервер
-- systemd-служба работает с ограниченным набором прав
 - Rate limiting на API (100 запросов за 15 минут)
 - Логи хранятся в `/var/log/devicealias-fix/`
 
@@ -234,10 +255,5 @@ MIT License — см. `LICENSE`.
 | -------- | --------- |
 | Устройство не найдено | Переподключите USB, проверьте `lsusb` |
 | Псевдоним не работает | Проверьте файл алиаса: `cat /etc/sane.d/dll.aliases.d/*.alias` |
-| Ошибка установки | Проверьте зависимости: `dpkg -s sane-backends` или `rpm -q sane-backends` |
+| Ошибка установки | Проверьте зависимости: `dpkg -s libsane1` |
 | Конфликт имён | Используйте уникальные псевдонимы для каждого устройства |
-
----
-
-**Автор:** Konstantin Aristov  
-**Совместимость:** ALSE 1.8+, РЕД ОС 7.3+, ROSA 2021.1+

@@ -10,7 +10,7 @@ import cors from 'cors';
 import rateLimit from 'express-rate-limit';
 import { join } from 'path';
 import { fileURLToPath } from 'url';
-import { mkdirSync, existsSync } from 'fs';
+import { mkdirSync, existsSync, readFileSync } from 'fs';
 
 // Роуты
 import devicesRouter from './routes/devices.js';
@@ -25,6 +25,9 @@ import { log, info, warn, error } from './utils/logger.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = join(__filename, '..');
+
+const pkg = JSON.parse(readFileSync(join(__dirname, '..', '..', 'package.json'), 'utf8'));
+const APP_VERSION = pkg.version;
 
 const app = express();
 const PORT = 18080;
@@ -61,7 +64,7 @@ app.get('/api/health', (req, res) => {
     success: true,
     status: 'ok',
     timestamp: new Date().toISOString(),
-    version: '1.0.0',
+    version: APP_VERSION,
   });
 });
 
@@ -73,7 +76,7 @@ app.get('/', (req, res) => {
     res.json({
       success: true,
       message: 'DeviceAlias-Fix API',
-      version: '1.0.0',
+    version: APP_VERSION,
       endpoints: {
         devices: '/api/devices',
         alias: '/api/alias',
@@ -99,7 +102,7 @@ async function start() {
   const distro = detectDistro();
 
   info('='.repeat(50));
-  info('DeviceAlias-Fix v1.0.0');
+  info(`DeviceAlias-Fix v${APP_VERSION}`);
   info('='.repeat(50));
   info(`Distro: ${distro.name} ${distro.version || ''}`);
   info(`Package type: ${distro.packageType}`);

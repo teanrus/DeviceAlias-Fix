@@ -18,6 +18,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# Переходим в корень проекта перед чтением package.json
+cd "$PROJECT_DIR"
+
 # Версия из package.json или из переменной окружения
 if [ -n "${VERSION:-}" ]; then
     APP_VERSION="$VERSION"
@@ -41,13 +44,19 @@ for command in node dpkg-deb; do
     fi
 done
 
-cd "$PROJECT_DIR"
 npm ci --omit=dev 2>/dev/null || npm install --omit=dev
+
+# Сборка фронтенда
+cd "$PROJECT_DIR/src/frontend"
+npm install --silent 2>/dev/null
+npx vite build 2>/dev/null
+cd "$PROJECT_DIR"
 
 # Создание директорий пакета
 mkdir -p \
     "$PACKAGE_ROOT/DEBIAN" \
     "$PACKAGE_ROOT/usr/share/${PACKAGE_NAME}/src/backend" \
+    "$PACKAGE_ROOT/usr/share/${PACKAGE_NAME}/node_modules" \
     "$PACKAGE_ROOT/usr/bin" \
     "$PACKAGE_ROOT/etc/default" \
     "$PACKAGE_ROOT/etc/${PACKAGE_NAME}/profiles" \
@@ -57,6 +66,18 @@ mkdir -p \
 
 # Копирование файлов бэкенда
 cp -a "$PROJECT_DIR/src/backend/." "$PACKAGE_ROOT/usr/share/${PACKAGE_NAME}/src/backend/"
+
+# Копирование зависимостей
+cp -a "$PROJECT_DIR/node_modules/." "$PACKAGE_ROOT/usr/share/${PACKAGE_NAME}/node_modules/"
+
+# Копирование package.json для чтения версии
+cp "$PROJECT_DIR/package.json" "$PACKAGE_ROOT/usr/share/${PACKAGE_NAME}/"
+
+# Копирование собранного фронтенда
+if [ -d "$PROJECT_DIR/dist/frontend" ]; then
+    mkdir -p "$PACKAGE_ROOT/usr/share/${PACKAGE_NAME}/frontend/dist"
+    cp -a "$PROJECT_DIR/dist/frontend/." "$PACKAGE_ROOT/usr/share/${PACKAGE_NAME}/frontend/dist/"
+fi
 
 # Копирование systemd-службы
 if [ -d "$PROJECT_DIR/systemd" ]; then

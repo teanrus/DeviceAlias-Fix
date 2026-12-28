@@ -36,7 +36,7 @@ const ALIAS_PREFIX = '10-da-'; // Device Alias prefix (вместо 10-msp-)
  */
 export function getScanners() {
   try {
-    const output = execSync('scanimage -L 2>/dev/null', { encoding: 'utf-8' });
+    const output = execSync('scanimage -L 2>/dev/null', { encoding: 'utf-8', stdio: ['pipe', 'pipe', 'pipe'] });
     const lines = output.trim().split('\n').filter(Boolean);
     const scanners = [];
 

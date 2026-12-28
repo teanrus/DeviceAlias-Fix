@@ -18,6 +18,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# Переходим в корень проекта перед чтением package.json
+cd "$PROJECT_DIR"
+
 # Версия из package.json или из переменной окружения
 if [ -n "${VERSION:-}" ]; then
     APP_VERSION="$VERSION"
@@ -39,12 +42,19 @@ if ! command -v rpmbuild >/dev/null 2>&1; then
     exit 1
 fi
 
-cd "$PROJECT_DIR"
 npm ci --omit=dev 2>/dev/null || npm install --omit=dev
+
+# Сборка фронтенда
+cd "$PROJECT_DIR/src/frontend"
+npm install --silent 2>/dev/null
+npx vite build 2>/dev/null
+cd "$PROJECT_DIR"
 
 # Создание директорий пакета
 mkdir -p \
     "${PACKAGE_ROOT}/usr/share/${PACKAGE_NAME}/src/backend" \
+    "${PACKAGE_ROOT}/usr/share/${PACKAGE_NAME}/node_modules" \
+    "${PACKAGE_ROOT}/usr/share/${PACKAGE_NAME}/frontend/dist" \
     "${PACKAGE_ROOT}/usr/bin" \
     "${PACKAGE_ROOT}/etc/default" \
     "${PACKAGE_ROOT}/etc/${PACKAGE_NAME}/profiles" \
@@ -54,6 +64,17 @@ mkdir -p \
 
 # Копирование файлов бэкенда
 cp -a "$PROJECT_DIR/src/backend/." "${PACKAGE_ROOT}/usr/share/${PACKAGE_NAME}/src/backend/"
+
+# Копирование зависимостей
+cp -a "$PROJECT_DIR/node_modules/." "${PACKAGE_ROOT}/usr/share/${PACKAGE_NAME}/node_modules/"
+
+# Копирование package.json для чтения версии
+cp "$PROJECT_DIR/package.json" "${PACKAGE_ROOT}/usr/share/${PACKAGE_NAME}/"
+
+# Копирование собранного фронтенда
+if [ -d "$PROJECT_DIR/dist/frontend" ]; then
+    cp -a "$PROJECT_DIR/dist/frontend/." "${PACKAGE_ROOT}/usr/share/${PACKAGE_NAME}/frontend/dist/"
+fi
 
 # Копирование systemd-службы
 if [ -d "$PROJECT_DIR/systemd" ]; then
@@ -109,6 +130,8 @@ BuildArch:      noarch
 %install
 rm -rf %{buildroot}
 mkdir -p %{buildroot}/usr/share/${PACKAGE_NAME}/src/backend
+mkdir -p %{buildroot}/usr/share/${PACKAGE_NAME}/node_modules
+mkdir -p %{buildroot}/usr/share/${PACKAGE_NAME}/frontend/dist
 mkdir -p %{buildroot}/usr/bin
 mkdir -p %{buildroot}/etc/default
 mkdir -p %{buildroot}/etc/${PACKAGE_NAME}/profiles
@@ -117,6 +140,9 @@ mkdir -p %{buildroot}/lib/systemd/system
 mkdir -p %{buildroot}/var/log/${PACKAGE_NAME}
 
 cp -a %{_builddir}/${PACKAGE_NAME}-${APP_VERSION}/usr/share/${PACKAGE_NAME}/src/backend/* %{buildroot}/usr/share/${PACKAGE_NAME}/src/backend/
+cp -a %{_builddir}/${PACKAGE_NAME}-${APP_VERSION}/usr/share/${PACKAGE_NAME}/node_modules/* %{buildroot}/usr/share/${PACKAGE_NAME}/node_modules/
+cp %{_builddir}/${PACKAGE_NAME}-${APP_VERSION}/usr/share/${PACKAGE_NAME}/package.json %{buildroot}/usr/share/${PACKAGE_NAME}/
+cp -a %{_builddir}/${PACKAGE_NAME}-${APP_VERSION}/usr/share/${PACKAGE_NAME}/frontend/dist/* %{buildroot}/usr/share/${PACKAGE_NAME}/frontend/dist/
 cp %{_builddir}/${PACKAGE_NAME}-${APP_VERSION}/usr/bin/${PACKAGE_NAME} %{buildroot}/usr/bin/${PACKAGE_NAME}
 cp %{_builddir}/${PACKAGE_NAME}-${APP_VERSION}/etc/default/${PACKAGE_NAME} %{buildroot}/etc/default/${PACKAGE_NAME}
 cp %{_builddir}/${PACKAGE_NAME}-${APP_VERSION}/etc/${PACKAGE_NAME}/profiles/profiles.json %{buildroot}/etc/${PACKAGE_NAME}/profiles/profiles.json

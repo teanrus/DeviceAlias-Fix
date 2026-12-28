@@ -1,18 +1,11 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { resolve } from 'path';
 
 export default defineConfig({
   plugins: [react()],
   base: '/',
-  server: {
-    port: 3000,
-    proxy: {
-      '/api': {
-        target: 'http://127.0.0.1:18080',
-        changeOrigin: true,
-      },
-    },
-  },
+  root: '.',
   build: {
     outDir: '../../dist/frontend',
     emptyOutDir: true,

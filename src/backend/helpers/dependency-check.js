@@ -67,20 +67,6 @@ function commandExists(command) {
 }
 
 /**
- * Проверяет, запущена ли служба
- * @param {string} service — Имя службы
- * @returns {boolean}
- */
-function serviceRunning(service) {
-  try {
-    execSync(`systemctl is-active ${service} 2>/dev/null`, { stdio: 'pipe' });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
  * Проверяет, есть ли права root
  * @returns {boolean}
  */
@@ -102,45 +88,64 @@ export function checkDependencies() {
 
   // Обязательные зависимости
   const required = [
-    { name: 'sane-backends', critical: true },
+    { name: 'libsane1', critical: true, alternative: 'sane-backends' },
     { name: 'udev', critical: true },
-    { name: 'libusb-1.0-0', critical: false },
+    { name: 'libusb-1.0-0', critical: true },
   ];
 
-  // Для принтеров
+  // Для принтеров (опционально)
   const printerDeps = [
     { name: 'cups', critical: false },
-    { name: 'cups-client', critical: false },
+    { name: 'lpstat', isCommand: true, critical: false },
   ];
 
-  // Утилиты
+  // Критичные утилиты
   const utils = [
     { name: 'lsusb', isCommand: true, critical: true },
     { name: 'scanimage', isCommand: true, critical: true },
-    { name: 'lpstat', isCommand: true, critical: false },
     { name: 'udevadm', isCommand: true, critical: true },
-    { name: 'rsync', isCommand: true, critical: false },
-    { name: 'tar', isCommand: true, critical: false },
   ];
 
   // Проверяем пакеты
   for (const dep of required) {
     const result = checkPackage(dep.name);
+    let installed = result.installed;
+    let version = result.version;
+    
+    // Если не найден основной, пробуем альтернативу
+    if (!installed && dep.alternative) {
+      const altResult = checkPackage(dep.alternative);
+      if (altResult.installed) {
+        installed = true;
+        version = altResult.version;
+      }
+    }
+    
     dependencies.push({
       name: dep.name,
-      installed: result.installed,
-      version: result.version,
-      message: result.installed ? 'OK' : (dep.critical ? 'Критическая зависимость' : 'Рекомендуется'),
+      installed,
+      version,
+      message: installed ? 'OK' : (dep.critical ? 'Критическая зависимость' : 'Рекомендуется'),
     });
   }
 
   for (const dep of printerDeps) {
-    const result = checkPackage(dep.name);
+    let installed = false;
+    let version = undefined;
+    
+    if (dep.isCommand) {
+      installed = commandExists(dep.name);
+    } else {
+      const result = checkPackage(dep.name);
+      installed = result.installed;
+      version = result.version;
+    }
+    
     dependencies.push({
       name: dep.name,
-      installed: result.installed,
-      version: result.version,
-      message: result.installed ? 'OK' : 'Для работы с принтерами',
+      installed,
+      version,
+      message: installed ? 'OK' : 'Для работы с принтерами',
     });
   }
 
@@ -153,20 +158,6 @@ export function checkDependencies() {
       message: exists ? 'OK' : (dep.critical ? 'Критическая утилита' : 'Дополнительная'),
     });
   }
-
-  // Проверяем CUPS
-  dependencies.push({
-    name: 'cups.service',
-    installed: serviceRunning('cups'),
-    message: serviceRunning('cups') ? 'Running' : 'Не запущен',
-  });
-
-  // Проверяем udev
-  dependencies.push({
-    name: 'udev.service',
-    installed: serviceRunning('systemd-udevd') || true, // udev обычно всегда активен
-    message: 'Active',
-  });
 
   const allInstalled = dependencies.every(d => d.installed);
   const missing = dependencies.filter(d => !d.installed).length;

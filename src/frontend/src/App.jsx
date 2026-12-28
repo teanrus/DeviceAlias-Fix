@@ -10,6 +10,7 @@ function App() {
   const [devices, setDevices] = useState([]);
   const [loading, setLoading] = useState(false);
   const [lastRefresh, setLastRefresh] = useState(null);
+  const [appVersion, setAppVersion] = useState('');
 
   const refreshDevices = async () => {
     setLoading(true);
@@ -26,6 +27,12 @@ function App() {
 
   useEffect(() => {
     refreshDevices();
+  }, []);
+
+  useEffect(() => {
+    api.getHealth().then(data => {
+      if (data.version) setAppVersion(data.version);
+    }).catch(() => {});
   }, []);
 
   const tabs = [
@@ -81,7 +88,7 @@ function App() {
       </main>
 
       <footer className="app-footer">
-        <p>DeviceAlias-Fix v1.0.0 — Astra Linux, РЕД ОС, ROSA</p>
+        <p>DeviceAlias-Fix v{appVersion} — Astra Linux</p>
       </footer>
     </div>
   );

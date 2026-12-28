@@ -1,7 +1,7 @@
 {
   "name": "devicealias-fix",
-  "version": "1.0.0",
-  "packageRelease": 1,
+  "version": "1.12.4",
+  "packageRelease": 3,
   "description": "Универсальный инструмент назначения постоянных псевдонимов USB-устройствам (сканеры и принтеры) для Astra Linux и RPM-дистрибутивов",
   "main": "src/backend/server.js",
   "type": "module",
@@ -10,7 +10,7 @@
     "dev": "concurrently \"npm run dev:backend\" \"npm run dev:frontend\"",
     "dev:backend": "node --watch src/backend/server.js",
     "dev:frontend": "vite --config src/frontend/vite.config.js",
-    "build:frontend": "vite build --config src/frontend/vite.config.js",
+    "build:frontend": "cd src/frontend && npx vite build",
     "lint": "eslint src/"
   },
   "keywords": [
@@ -23,7 +23,7 @@
     "printer",
     "import-substitution"
   ],
-  "author": "Konstantin Aristov",
+  "author": "Ruslan Tyan",
   "license": "MIT",
   "dependencies": {
     "express": "^4.21.0",

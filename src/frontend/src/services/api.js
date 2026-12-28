@@ -70,6 +70,9 @@ const api = {
   // Diagnose
   diagnose: () => request('/diagnose'),
 
+  // Health
+  getHealth: () => request('/health'),
+
   // Logs
   getLogs: (lines = 100) => request(`/logs?lines=${lines}`),
   clearLogs: () => request('/logs/clear'),
