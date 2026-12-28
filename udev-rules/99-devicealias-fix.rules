@@ -1,0 +1,11 @@
+# DeviceAlias-Fix — Базовое правило udev
+# Это шаблон, реальные правила создаются приложением
+
+# Правило для сканеров: создаёт символическую ссылку devicealias/ALIAS
+# SUBSYSTEM=="usb", ATTR{idVendor}=="04a9", ATTR{idProduct}=="2220", SYML+="devicealias/GIA_SCANNER"
+
+# Правило для принтеров: создаёт символическую ссылку devicealias/ALIAS
+# SUBSYSTEM=="usb", ATTR{idVendor}=="04a9", ATTR{idProduct}=="2000", SYML+="devicealias/PRINTER_01"
+
+# Права доступа к устройствам
+# SUBSYSTEM=="usb", ATTR{idVendor}=="04a9", MODE="0666"

@@ -1,0 +1,27 @@
+[Unit]
+Description=DeviceAlias-Fix Service
+Documentation=https://github.com/teanrus/DeviceAlias-Fix
+After=network.target udev.service
+Wants=udev.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/node /usr/share/devicealias-fix/src/backend/server.js
+Restart=on-failure
+RestartSec=5
+User=root
+Group=root
+
+# Безопасность
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/log/devicealias-fix /etc/devicealias-fix /var/lib/mos-scanner-prepare
+PrivateTmp=yes
+
+# Логирование
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=devicealias-fix
+
+[Install]
+WantedBy=multi-user.target
