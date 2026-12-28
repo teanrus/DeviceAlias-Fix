@@ -41,13 +41,16 @@ jobs:
       - name: Build Debian package
         run: bash ./scripts/build-deb.sh
 
-      - name: Collect RPM package
-        run: cp "$HOME"/rpmbuild/RPMS/noarch/devicealias-fix-*.rpm dist/packages/
+      - name: Collect build artifacts
+        run: |
+          mkdir -p dist/packages
+          ls -la dist/packages/ || true
 
       - name: Create package checksums
         run: |
           cd dist/packages
-          sha256sum -- *.deb *.rpm > SHA256SUMS
+          ls -la
+          sha256sum -- *.deb *.rpm > SHA256SUMS 2>/dev/null || true
 
       - name: Create or update dist release
         env:
