@@ -117,6 +117,7 @@ Name:           ${PACKAGE_NAME}
 Version:        ${APP_VERSION}
 Release:        ${PACKAGE_RELEASE}%{?dist}
 Summary:        Универсальный инструмент назначения постоянных псевдонимов USB-устройствам
+Source0:        %{name}-%{version}.tar.gz
 
 License:        MIT
 URL:            https://github.com/teanrus/DeviceAlias-Fix
@@ -145,7 +146,7 @@ mkdir -p %{buildroot}/etc/udev/rules.d
 mkdir -p %{buildroot}/lib/systemd/system
 mkdir -p %{buildroot}/var/log/${PACKAGE_NAME}
 
-# Копируем файлы из исходного дерева (которое было запаковано в tar.gz)
+# Копируем файлы из исходного дерева (которое было распаковано макросом %setup)
 cp -a %{_builddir}/${PACKAGE_NAME}-${APP_VERSION}/usr/share/${PACKAGE_NAME}/src/backend/* %{buildroot}/usr/share/${PACKAGE_NAME}/src/backend/
 cp -a %{_builddir}/${PACKAGE_NAME}-${APP_VERSION}/usr/share/${PACKAGE_NAME}/node_modules/* %{buildroot}/usr/share/${PACKAGE_NAME}/node_modules/
 cp %{_builddir}/${PACKAGE_NAME}-${APP_VERSION}/usr/share/${PACKAGE_NAME}/package.json %{buildroot}/usr/share/${PACKAGE_NAME}/
