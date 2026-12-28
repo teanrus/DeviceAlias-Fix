@@ -13,7 +13,7 @@ User=root
 Group=root
 
 # Безопасность
-ProtectSystem=strict
+ProtectSystem=full
 ProtectHome=yes
 ReadWritePaths=/var/log/devicealias-fix /etc/devicealias-fix /var/lib/mos-scanner-prepare
 PrivateTmp=yes
