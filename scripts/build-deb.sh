@@ -2,86 +2,120 @@
 # build-deb.sh — Сборка DEB-пакета DeviceAlias-Fix
 #
 # Использование: bash build-deb.sh
+# Для ручного указания версии: VERSION=1.0.1 bash build-deb.sh
 
 set -euo pipefail
 
-PACKAGE="devicealias-fix"
-VERSION="1.0.0"
-ARCH="all"
-DISTRO=$(lsb_release -is 2>/dev/null || echo "Unknown")
-BUILD_DIR="dist/deb"
-PKG_DIR="${BUILD_DIR}/${PACKAGE}_${VERSION}_${ARCH}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
+
+PACKAGE_NAME="devicealias-fix"
+BUILD_DIR="$(mktemp -d)"
+PACKAGE_ROOT="$BUILD_DIR/package"
+
+cleanup() {
+    rm -rf "$BUILD_DIR"
+}
+trap cleanup EXIT
+
+# Версия из package.json или из переменной окружения
+if [ -n "${VERSION:-}" ]; then
+    APP_VERSION="$VERSION"
+else
+    APP_VERSION="$(node -p "JSON.parse(require('node:fs').readFileSync('package.json', 'utf8')).version")"
+fi
+
+PACKAGE_RELEASE="$(node -p "JSON.parse(require('node:fs').readFileSync('package.json', 'utf8')).packageRelease")"
+VERSION="${APP_VERSION}-${PACKAGE_RELEASE}"
+OUTPUT_DIR="$PROJECT_DIR/dist/packages"
 
 echo "=========================================="
-echo "Сборка DEB-пакета: ${PACKAGE} ${VERSION}"
-echo "Дистрибутив: ${DISTRO}"
+echo "Сборка DEB-пакета: ${PACKAGE_NAME} ${VERSION}"
 echo "=========================================="
 
-# Очистка
-rm -rf "${BUILD_DIR}"
-mkdir -p "${PKG_DIR}"
+# Проверка зависимостей сборки
+for command in node dpkg-deb; do
+    if ! command -v "$command" >/dev/null 2>&1; then
+        echo "Ошибка: не найдена команда $command. Сборку выполняйте на Debian/Ubuntu." >&2
+        exit 1
+    fi
+done
 
-# Установка директорий
-mkdir -p "${PKG_DIR}/usr/share/${PACKAGE}/src"
-mkdir -p "${PKG_DIR}/usr/share/${PACKAGE}/src/backend"
-mkdir -p "${PKG_DIR}/usr/share/${PACKAGE}/src/frontend"
-mkdir -p "${PKG_DIR}/usr/bin"
-mkdir -p "${PKG_DIR}/etc/default"
-mkdir -p "${PKG_DIR}/etc/devicealias-fix/profiles"
-mkdir -p "${PKG_DIR}/etc/udev/rules.d"
-mkdir -p "${PKG_DIR}/lib/systemd/system"
-mkdir -p "${PKG_DIR}/var/log/${PACKAGE}"
+cd "$PROJECT_DIR"
+npm ci --omit=dev 2>/dev/null || npm install --omit=dev
 
-# Копирование файлов
-cp -r src/backend/* "${PKG_DIR}/usr/share/${PACKAGE}/src/backend/"
-cp -r systemd/* "${PKG_DIR}/lib/systemd/system/"
-cp -r udev-rules/* "${PKG_DIR}/etc/udev/rules.d/"
+# Создание директорий пакета
+mkdir -p \
+    "$PACKAGE_ROOT/DEBIAN" \
+    "$PACKAGE_ROOT/usr/share/${PACKAGE_NAME}/src/backend" \
+    "$PACKAGE_ROOT/usr/bin" \
+    "$PACKAGE_ROOT/etc/default" \
+    "$PACKAGE_ROOT/etc/${PACKAGE_NAME}/profiles" \
+    "$PACKAGE_ROOT/etc/udev/rules.d" \
+    "$PACKAGE_ROOT/lib/systemd/system" \
+    "$PACKAGE_ROOT/var/log/${PACKAGE_NAME}"
+
+# Копирование файлов бэкенда
+cp -a "$PROJECT_DIR/src/backend/." "$PACKAGE_ROOT/usr/share/${PACKAGE_NAME}/src/backend/"
+
+# Копирование systemd-службы
+if [ -d "$PROJECT_DIR/systemd" ]; then
+    cp -a "$PROJECT_DIR/systemd/." "$PACKAGE_ROOT/lib/systemd/system/"
+fi
+
+# Копирование udev-правил
+if [ -d "$PROJECT_DIR/udev-rules" ]; then
+    cp -a "$PROJECT_DIR/udev-rules/." "$PACKAGE_ROOT/etc/udev/rules.d/"
+fi
 
 # Скрипт запуска
-cat > "${PKG_DIR}/usr/bin/${PACKAGE}" << 'EOF'
+cat > "$PACKAGE_ROOT/usr/bin/${PACKAGE_NAME}" << 'EOF'
 #!/bin/bash
 exec /usr/bin/node /usr/share/devicealias-fix/src/backend/server.js "$@"
 EOF
-chmod +x "${PKG_DIR}/usr/bin/${PACKAGE}"
+chmod 755 "$PACKAGE_ROOT/usr/bin/${PACKAGE_NAME}"
 
 # Конфиг по умолчанию
-cat > "${PKG_DIR}/etc/default/${PACKAGE}" << EOF
+cat > "$PACKAGE_ROOT/etc/default/${PACKAGE_NAME}" << EOF
 # DeviceAlias-Fix конфигурация
 PORT=18080
 HOST=127.0.0.1
 LOG_LEVEL=info
 EOF
 
-# Контрольные файлы
-cat > "${PKG_DIR}/DEBIAN/control" << EOF
-Package: ${PACKAGE}
+# Контрольный файл
+cat > "$PACKAGE_ROOT/DEBIAN/control" << EOF
+Package: ${PACKAGE_NAME}
 Version: ${VERSION}
 Section: utils
 Priority: optional
-Architecture: ${ARCH}
+Architecture: all
 Maintainer: Konstantin Aristov <teanrus@users.sourceforge.net>
+Depends: nodejs (>= 18.0.0), sane-backends, udev, libusb-1.0-0
 Description: Универсальный инструмент назначения постоянных псевдонимов USB-устройствам
  Назначение постоянных псевдонимов для сканеров (SANE) и принтеров (CUPS).
  Поддержка Astra Linux, РЕД ОС, ROSA и других DEB-дистрибутивов.
 EOF
 
 # Postinst скрипт
-cat > "${PKG_DIR}/DEBIAN/postinst" << 'EOF'
+cat > "$PACKAGE_ROOT/DEBIAN/postinst" << 'EOF'
 #!/bin/bash
 set -e
 
+PACKAGE="devicealias-fix"
+
 # Создаём директории
-mkdir -p /var/log/devicealias-fix
-mkdir -p /etc/devicealias-fix/profiles
+mkdir -p /var/log/$PACKAGE
+mkdir -p /etc/$PACKAGE/profiles
 
 # Устанавливаем права
-chown -R root:root /var/log/devicealias-fix
-chmod 755 /var/log/devicealias-fix
+chown -R root:root /var/log/$PACKAGE
+chmod 755 /var/log/$PACKAGE
 
 # Активируем службу
-if systemctl list-unit-files devicealias-fix.service &>/dev/null; then
+if systemctl list-unit-files ${PACKAGE}.service &>/dev/null; then
     systemctl daemon-reload
-    systemctl enable devicealias-fix.service
+    systemctl enable ${PACKAGE}.service
 fi
 
 # Перезагружаем правила udev
@@ -91,17 +125,32 @@ echo "DeviceAlias-Fix установлен успешно."
 echo "Запустите: sudo systemctl start devicealias-fix"
 echo "Откройте в браузере: http://127.0.0.1:18080"
 EOF
-chmod +x "${PKG_DIR}/DEBIAN/postinst"
+chmod 755 "$PACKAGE_ROOT/DEBIAN/postinst"
+
+# Prerm скрипт
+cat > "$PACKAGE_ROOT/DEBIAN/prerm" << 'EOF'
+#!/bin/bash
+set -e
+systemctl disable devicealias-fix.service 2>/dev/null || true
+EOF
+chmod 755 "$PACKAGE_ROOT/DEBIAN/prerm"
+
+# Postrm скрипт
+cat > "$PACKAGE_ROOT/DEBIAN/postrm" << 'EOF'
+#!/bin/bash
+set -e
+systemctl disable devicealias-fix.service 2>/dev/null || true
+systemctl daemon-reload 2>/dev/null || true
+EOF
+chmod 755 "$PACKAGE_ROOT/DEBIAN/postrm"
 
 # Предустановленные файлы
-echo "[]" > "${PKG_DIR}/etc/devicealias-fix/profiles/profiles.json"
-touch "${PKG_DIR}/var/log/devicealias-fix/devicealias-fix.log"
+echo "[]" > "$PACKAGE_ROOT/etc/${PACKAGE_NAME}/profiles/profiles.json"
+touch "$PACKAGE_ROOT/var/log/${PACKAGE_NAME}/devicealias-fix.log"
 
 # Сборка пакета
-cd "${BUILD_DIR}"
-dpkg-deb --build --root-owner-group "${PACKAGE}_${VERSION}_${ARCH}"
+mkdir -p "$OUTPUT_DIR"
+dpkg-deb --build --root-owner-group "$PACKAGE_ROOT" "$OUTPUT_DIR/${PACKAGE_NAME}_${VERSION}_all.deb"
 
 echo ""
-echo "=========================================="
-echo "Готово: ${BUILD_DIR}/${PACKAGE}_${VERSION}_${ARCH}.deb"
-echo "=========================================="
+echo "Готово: ${OUTPUT_DIR}/${PACKAGE_NAME}_${VERSION}_all.deb"
