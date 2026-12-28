@@ -63,7 +63,6 @@ mkdir -p \
     "${PACKAGE_ROOT}/usr/share/${PACKAGE_NAME}/node_modules" \
     "${PACKAGE_ROOT}/usr/share/${PACKAGE_NAME}/frontend/dist" \
     "${PACKAGE_ROOT}/usr/bin" \
-    "${PACKAGE_ROOT}/etc/default" \
     "${PACKAGE_ROOT}/etc/${PACKAGE_NAME}/profiles" \
     "${PACKAGE_ROOT}/etc/udev/rules.d" \
     "${PACKAGE_ROOT}/lib/systemd/system" \

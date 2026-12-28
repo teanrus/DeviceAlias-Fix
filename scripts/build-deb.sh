@@ -152,7 +152,7 @@ udevadm control --reload-rules 2>/dev/null || true
 
 echo "DeviceAlias-Fix установлен успешно."
 echo "Запустите: sudo systemctl start devicealias-fix"
-echo "Откройте в браузере: http://127.0.0.1:18080"
+echo "Откройте в браузере: http://127.0.0.1:${PORT:-18080}"
 EOF
 chmod 755 "$PACKAGE_ROOT/DEBIAN/postinst"
 

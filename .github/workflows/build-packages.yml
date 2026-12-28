@@ -33,8 +33,10 @@ jobs:
       - name: Install package builders
         run: |
           sudo apt-get update
-          # Добавлен rpm-build, необходимый для работы rpmbuild в вашем скрипте
-          sudo apt-get install --yes dpkg-dev rpm rpm-build
+          # В Ubuntu утилита rpmbuild поставляется в обычном пакете 'rpm'
+          sudo apt-get install --yes dpkg-dev rpm
+          
+          # Проверяем, что нужные команды доступны
           command -v dpkg-deb
           command -v rpmbuild
 
