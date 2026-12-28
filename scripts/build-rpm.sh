@@ -186,7 +186,7 @@ fi
 /usr/share/${PACKAGE_NAME}
 /usr/bin/${PACKAGE_NAME}
 /etc/${PACKAGE_NAME}
-/etc/udev/rules.d/10-da-*
+/etc/udev/rules.d/*.rules
 /lib/systemd/system/${PACKAGE_NAME}.service
 %dir /var/log/${PACKAGE_NAME}
 
