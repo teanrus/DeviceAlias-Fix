@@ -24,7 +24,7 @@ import { detectDistro } from './utils/distro.js';
 import { log, info, warn, error } from './utils/logger.js';
 
 const __filename = fileURLToPath(import.meta.url);
-const __dirname = join(__dirname, '..');
+const __dirname = join(__filename, '..');
 
 const app = express();
 const PORT = 18080;
