@@ -42,13 +42,20 @@ if ! command -v rpmbuild >/dev/null 2>&1; then
     exit 1
 fi
 
-npm ci --omit=dev 2>/dev/null || npm install --omit=dev
+# Установка всех зависимостей (включая devDependencies, необходимые для Vite)
+npm ci || npm install
+
+# npm ci --omit=dev 2>/dev/null || npm install --omit=dev
 
 # Сборка фронтенда
-cd "$PROJECT_DIR/src/frontend"
-npm install --silent 2>/dev/null
-npx vite build 2>/dev/null
-cd "$PROJECT_DIR"
+# cd "$PROJECT_DIR/src/frontend"
+# npm install --silent 2>/dev/null
+# npx vite build 2>/dev/null
+# cd "$PROJECT_DIR"
+
+# Сборка фронтенда через скрипт из корневого package.json
+# Это гарантирует правильный контекст и наличие всех инструментов
+npm run build:frontend
 
 # Создание директорий пакета
 mkdir -p \

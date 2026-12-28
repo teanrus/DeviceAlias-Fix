@@ -7,6 +7,8 @@ on:
   release:
     types:
       - published
+  # Добавлена возможность ручного запуска из вкладки Actions
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -31,7 +33,8 @@ jobs:
       - name: Install package builders
         run: |
           sudo apt-get update
-          sudo apt-get install --yes dpkg-dev rpm
+          # Добавлен rpm-build, необходимый для работы rpmbuild в вашем скрипте
+          sudo apt-get install --yes dpkg-dev rpm rpm-build
           command -v dpkg-deb
           command -v rpmbuild
 
@@ -50,20 +53,35 @@ jobs:
         run: |
           cd dist/packages
           ls -la
+          # Создаем файл контрольных сумм для проверки целостности
           sha256sum -- *.deb *.rpm > SHA256SUMS 2>/dev/null || true
+
+      - name: Upload build artifacts (for debugging)
+        # Этот шаг сохранит пакеты во вкладке "Summary" запущенного workflow, 
+        # даже если следующий шаг с релизом по какой-то причине не сработает.
+        uses: actions/upload-artifact@v4
+        with:
+          name: devicealias-fix-packages
+          path: dist/packages/
+          retention-days: 7
 
       - name: Create or update dist release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Проверяем, существует ли релиз 'dist'
           if ! gh release view dist --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Creating new 'dist' release..."
             gh release create dist \
               --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" \
-              --title "DeviceAlias-Fix distribution packages" \
-              --notes "Automated Debian and RPM packages built from the main branch or a published release."
+              --title "DeviceAlias-Fix distribution packages (Latest)" \
+              --notes "Automated Debian and RPM packages built from the main branch."
+          else
+            echo "Release 'dist' already exists. Updating assets..."
           fi
 
+          # Загружаем файлы. --clobber перезапишет файлы с теми же именами.
           gh release upload dist dist/packages/* \
             --repo "$GITHUB_REPOSITORY" \
             --clobber
