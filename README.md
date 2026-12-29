@@ -1,7 +1,5 @@
 # DeviceAlias-Fix
 
-Назначение постоянных псевдонимов USB-устройствам (сканеры и принтеры) для Astra Linux
-
 [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
 [![Documentation](https://img.shields.io/badge/MANUAL-Документация-8A2BE2?style=for-the-badge&logo=read-the-docs&logoColor=white)](/manual/README.md)
 
