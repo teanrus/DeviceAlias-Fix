@@ -59,21 +59,33 @@ cups-client        # Утилиты CUPS
 
 ## 🚀 Установка
 
-### Способ 1: Из пакета (рекомендуется)
+### Способ 1: Из готового пакета (рекомендуется)
 
-```bash
-# Сборка пакета
-bash ./scripts/build-deb.sh
+Готовые пакеты автоматически собираются при каждом обновлении в ветке `main` и публикуются в разделе **Releases** репозитория.
 
-# Установка
-sudo apt install ./dist/packages/devicealias-fix_*.deb
+1. Перейдите в раздел [Releases](https://github.com/teanrus/DeviceAlias-Fix/releases) и скачайте последний файл `devicealias-fix_*.deb`
 
-# Запуск службы
-sudo systemctl start devicealias-fix
-sudo systemctl enable devicealias-fix
-```
+2. Проверьте контрольную сумму (опционально, но рекомендуется):
 
-### Способ 2: Из исходников
+   ```bash
+   # Скачайте также файл SHA256SUMS из того же релиза
+   sha256sum -c SHA256SUMS
+   ```
+
+3. Установите пакет:
+
+   ```bash
+   sudo apt install ./devicealias-fix_*.deb
+   ```
+
+4. Запустите службу:
+
+   ```bash
+   sudo systemctl start devicealias-fix
+   sudo systemctl enable devicealias-fix
+   ```
+
+### Способ 2: Сборка из исходников
 
 ```bash
 # 1. Клонируйте репозиторий

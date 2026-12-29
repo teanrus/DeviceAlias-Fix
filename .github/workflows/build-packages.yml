@@ -1,4 +1,4 @@
-name: Build and publish Linux packages
+name: Build and publish DEB package
 
 on:
   push:
@@ -7,14 +7,13 @@ on:
   release:
     types:
       - published
-  # Добавлена возможность ручного запуска из вкладки Actions
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: publish-dist-packages
+  group: publish-deb-package
   cancel-in-progress: false
 
 jobs:
@@ -30,18 +29,11 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Install package builders
+      - name: Install DEB package builder
         run: |
           sudo apt-get update
-          # В Ubuntu утилита rpmbuild поставляется в обычном пакете 'rpm'
-          sudo apt-get install --yes dpkg-dev rpm
-          
-          # Проверяем, что нужные команды доступны
+          sudo apt-get install --yes dpkg-dev
           command -v dpkg-deb
-          command -v rpmbuild
-
-      # - name: Build RPM package
-      #   run: bash ./scripts/build-rpm.sh
 
       - name: Build Debian package
         run: bash ./scripts/build-deb.sh
@@ -55,15 +47,12 @@ jobs:
         run: |
           cd dist/packages
           ls -la
-          # Создаем файл контрольных сумм для проверки целостности
-          sha256sum -- *.deb *.rpm > SHA256SUMS 2>/dev/null || true
+          sha256sum -- *.deb > SHA256SUMS 2>/dev/null || true
 
       - name: Upload build artifacts (for debugging)
-        # Этот шаг сохранит пакеты во вкладке "Summary" запущенного workflow, 
-        # даже если следующий шаг с релизом по какой-то причине не сработает.
         uses: actions/upload-artifact@v4
         with:
-          name: devicealias-fix-packages
+          name: devicealias-fix-deb-package
           path: dist/packages/
           retention-days: 7
 
@@ -71,19 +60,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # Проверяем, существует ли релиз 'dist'
           if ! gh release view dist --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Creating new 'dist' release..."
             gh release create dist \
               --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" \
-              --title "DeviceAlias-Fix distribution packages (Latest)" \
-              --notes "Automated Debian and RPM packages built from the main branch."
+              --title "DeviceAlias-Fix DEB package (Latest)" \
+              --notes "Automated Debian package built from the main branch for Astra Linux SE."
           else
             echo "Release 'dist' already exists. Updating assets..."
           fi
 
-          # Загружаем файлы. --clobber перезапишет файлы с теми же именами.
           gh release upload dist dist/packages/* \
             --repo "$GITHUB_REPOSITORY" \
             --clobber
