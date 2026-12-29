@@ -40,8 +40,8 @@ jobs:
           command -v dpkg-deb
           command -v rpmbuild
 
-      - name: Build RPM package
-        run: bash ./scripts/build-rpm.sh
+      # - name: Build RPM package
+      #   run: bash ./scripts/build-rpm.sh
 
       - name: Build Debian package
         run: bash ./scripts/build-deb.sh
