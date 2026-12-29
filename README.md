@@ -1,9 +1,9 @@
 # DeviceAlias-Fix
 
 [![Version](https://img.shields.io/badge/Version-1.12.4-blue?style=for-the-badge)](https://github.com/teanrus/DeviceAlias-Fix/releases)
-[![Package](https://img.shields.io/badge/Package-.deb-orange?style=for-the-badge)]()
-[![Platform](https://img.shields.io/badge/OS-Astra_Linux_SE_1.8-red?style=for-the-badge)]()
-[![Stack](https://img.shields.io/badge/Stack-Node.js_+_React-cyan?style=for-the-badge)]()
+[![Package](https://img.shields.io/badge/Package-.deb-orange?style=for-the-badge)](https://ru.wikipedia.org/wiki/Deb_(формат_файлов)?ysclid=my8amx1k3f188768101)
+[![Platform](https://img.shields.io/badge/OS-Astra_Linux_SE_1.8-red?style=for-the-badge)](https://astralinux.ru/)
+![Stack](https://img.shields.io/badge/Stack-Node.js_+_React-cyan?style=for-the-badge)
 [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
 
 ![banner](assets/devicealias-fix.png)
