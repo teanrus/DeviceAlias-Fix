@@ -44,11 +44,16 @@ if ! command -v rpmbuild >/dev/null 2>&1; then
     exit 1
 fi
 
-# Установка всех зависимостей (включая devDependencies, необходимые для Vite)
+# 1. Устанавливаем все зависимости (включая dev, необходимые для сборки Vite)
 npm ci || npm install
 
-# Сборка фронтенда
+# 2. Собираем фронтенд
 npm run build:frontend
+
+# 3. ВАЖНО: Удаляем dev-зависимости (vite, esbuild и их нативные бинарники), 
+# чтобы пакет остался чистым noarch. Оставляем только production.
+rm -rf node_modules
+npm ci --omit=dev || npm install --omit=dev
 
 # Создание директорий пакета
 mkdir -p \
@@ -64,7 +69,7 @@ mkdir -p \
 # Копирование файлов бэкенда
 cp -a "$PROJECT_DIR/src/backend/." "${PACKAGE_ROOT}/usr/share/${PACKAGE_NAME}/src/backend/"
 
-# Копирование зависимостей
+# Копирование зависимостей (теперь здесь только production, без бинарников esbuild)
 cp -a "$PROJECT_DIR/node_modules/." "${PACKAGE_ROOT}/usr/share/${PACKAGE_NAME}/node_modules/"
 
 # Копирование package.json для чтения версии
@@ -122,6 +127,7 @@ Source0:        %{name}-%{version}.tar.gz
 License:        MIT
 URL:            https://github.com/teanrus/DeviceAlias-Fix
 BuildArch:      noarch
+AutoReq:        no
 # Явная зависимость от nodejs и systemd для корректной установки
 Requires:       nodejs >= 18.0.0, systemd, udev
 
