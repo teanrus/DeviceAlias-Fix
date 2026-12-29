@@ -2,7 +2,6 @@
 # build-deb.sh — Сборка DEB-пакета DeviceAlias-Fix
 #
 # Использование: bash build-deb.sh
-# Для ручного указания версии: VERSION=1.0.1 bash build-deb.sh
 
 set -euo pipefail
 
@@ -119,11 +118,11 @@ Version: ${VERSION}
 Section: utils
 Priority: optional
 Architecture: all
-Maintainer: Konstantin Aristov <teanrus@users.sourceforge.net>
+Maintainer: Tyan Ruslan <teanrus@gmail.com.net>
 Depends: nodejs (>= 18.0.0), libsane1, sane-utils, udev, libusb-1.0-0
 Description: Универсальный инструмент назначения постоянных псевдонимов USB-устройствам
  Назначение постоянных псевдонимов для сканеров (SANE) и принтеров (CUPS).
- Поддержка Astra Linux, РЕД ОС, ROSA и других DEB-дистрибутивов.
+ Поддержка Astra Linux и других DEB-дистрибутивов.
 EOF
 
 # Postinst скрипт
