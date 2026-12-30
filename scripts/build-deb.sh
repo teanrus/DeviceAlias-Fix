@@ -118,7 +118,7 @@ Version: ${VERSION}
 Section: utils
 Priority: optional
 Architecture: all
-Maintainer: Tyan Ruslan <teanrus@gmail.com.net>
+Maintainer: Tyan Ruslan <teanrus@gmail.com>
 Depends: nodejs (>= 18.0.0), libsane1, sane-utils, udev, libusb-1.0-0
 Description: Универсальный инструмент назначения постоянных псевдонимов USB-устройствам
  Назначение постоянных псевдонимов для сканеров (SANE) и принтеров (CUPS).
