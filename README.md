@@ -2,8 +2,7 @@
 
 [![Version](https://img.shields.io/badge/Version-2.0.3-green?style=for-the-badge)](https://github.com/teanrus/DeviceAlias-Fix/releases)
 [![Package](https://img.shields.io/badge/Package-deb_|_rpm-orange?style=for-the-badge)](https://github.com/teanrus/DeviceAlias-Fix/releases)
-[![Platform: Astra Linux SE 1.8](https://img.shields.io/badge/OS-Astra_Linux_SE_1.8-blue?style=for-the-badge)](https://astralinux.ru/)
-[![Platform: РЕД ОС 7.3/8+](https://img.shields.io/badge/OS-%D0%A0%D0%95%D0%94_%D0%9E%D0%A1_7.3%2F8%2B-red?style=for-the-badge)](https://redos.red-soft.ru/)
+![Platform: Astra Linux SE 1.8](https://img.shields.io/badge/OS-ALSE_1.8_|_%D0%A0%D0%95%D0%94_%D0%9E%D0%A1_7.3%2F8%2B-red?style=for-the-badge)
 ![Stack](https://img.shields.io/badge/Stack-Node.js_+_React-cyan?style=for-the-badge)
 
 ![banner](assets/devicealias-fix-banner.png)
