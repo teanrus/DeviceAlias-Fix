@@ -4,7 +4,6 @@
 [![Platform: Astra Linux SE 1.8](https://img.shields.io/badge/OS-Astra_Linux_SE_1.8-red?style=for-the-badge)](https://astralinux.ru/)
 [![Platform: РЕД ОС 7.3/8+](https://img.shields.io/badge/OS-%D0%A0%D0%95%D0%94_%D0%9E%D0%A1_7.3%2F8%2B-red?style=for-the-badge)](https://redos.red-soft.ru/)
 ![Stack](https://img.shields.io/badge/Stack-Node.js_+_React-cyan?style=for-the-badge)
-[![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
 
 ![banner](assets/devicealias-fix-banner.png)
 
