@@ -1,8 +1,8 @@
 # DeviceAlias-Fix
 
 [![Version](https://img.shields.io/badge/Version-2.0.3-blue?style=for-the-badge)](https://github.com/teanrus/DeviceAlias-Fix/releases)
-[![Platform: Astra Linux SE 1.8](https://img.shields.io/badge/OS-Astra_Linux_SE_1.8-red?style=for-the-badge)](https://astralinux.ru/)
-[![Platform: РЕД ОС 7.3/8+](https://img.shields.io/badge/OS-%D0%A0%D0%95%D0%94_%D0%9E%D0%A1_7.3%2F8%2B-red?style=for-the-badge)](https://redos.red-soft.ru/)
+[![Package: DEB](https://img.shields.io/badge/Package-.deb-orange?style=for-the-badge)](https://ru.wikipedia.org/wiki/Deb_(формат_файлов)?ysclid=my8amx1k3f188768101)
+[![Package: RPM](https://img.shields.io/badge/Package-.rpm-orange?style=for-the-badge)](https://ru.wikipedia.org/wiki/RPM)
 ![Stack](https://img.shields.io/badge/Stack-Node.js_+_React-cyan?style=for-the-badge)
 
 ![banner](assets/devicealias-fix-banner.png)
