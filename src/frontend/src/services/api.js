@@ -54,6 +54,14 @@ const api = {
       body: { deviceId, aliasName },
     }),
   listAliases: () => request('/alias/list'),
+  getStaleAliases: () => request('/alias/stale'),
+  cleanupStaleAliases: () =>
+    request('/alias/cleanup', { method: 'POST' }),
+  deleteAlias: (alias, kind) =>
+    request('/alias/delete', {
+      method: 'POST',
+      body: { alias, kind },
+    }),
 
   // Profiles
   getProfiles: () => request('/profiles'),

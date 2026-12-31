@@ -1,11 +1,19 @@
 import React, { useState, useEffect } from 'react';
 import api from '../services/api';
 
+const KIND_LABELS = {
+  udev: 'udev-правило',
+  sane: 'SANE-алиас',
+  pseudonym: 'список псевдонимов',
+};
+
 /**
  * AliasForm — Форма назначения псевдонимов
  */
 function AliasForm() {
   const [devices, setDevices] = useState([]);
+  const [staleAliases, setStaleAliases] = useState([]);
+  const [staleLoading, setStaleLoading] = useState(false);
   const [selectedDevice, setSelectedDevice] = useState('');
   const [aliasName, setAliasName] = useState('auto');
   const [loading, setLoading] = useState(false);
@@ -14,6 +22,7 @@ function AliasForm() {
 
   useEffect(() => {
     loadDevices();
+    loadStaleAliases();
   }, []);
 
   const loadDevices = async () => {
@@ -22,6 +31,53 @@ function AliasForm() {
       setDevices(data.devices || []);
     } catch (err) {
       console.error('Failed to load devices:', err);
+    }
+  };
+
+  const loadStaleAliases = async () => {
+    try {
+      const data = await api.getStaleAliases();
+      setStaleAliases(data.stale || []);
+    } catch (err) {
+      console.error('Failed to load stale aliases:', err);
+    }
+  };
+
+  const handleDeleteStale = async (item) => {
+    const kindLabel = KIND_LABELS[item.kind] || item.kind;
+    if (!confirm(`Удалить псевдоним ${item.alias} (${kindLabel})?`)) return;
+
+    setStaleLoading(true);
+    try {
+      const data = await api.deleteAlias(item.alias, item.kind);
+      setResult({ type: 'success', message: data.message });
+      loadDevices();
+      await loadStaleAliases();
+    } catch (err) {
+      setResult({ type: 'error', message: err.message });
+    } finally {
+      setStaleLoading(false);
+    }
+  };
+
+  const handleCleanupStale = async () => {
+    if (staleAliases.length === 0) return;
+    if (!confirm(`Удалить все устаревшие псевдонимы (${staleAliases.length})?`)) return;
+
+    setStaleLoading(true);
+    try {
+      const data = await api.cleanupStaleAliases();
+      const removedCount = data.removed ? data.removed.length : 0;
+      const errorCount = data.errors ? data.errors.length : 0;
+      setResult(errorCount > 0
+        ? { type: 'error', message: `Удалено: ${removedCount}, ошибок: ${errorCount}` }
+        : { type: 'success', message: `Удалено устаревших псевдонимов: ${removedCount}` });
+      setStaleAliases(data.remaining || []);
+      loadDevices();
+    } catch (err) {
+      setResult({ type: 'error', message: err.message });
+    } finally {
+      setStaleLoading(false);
     }
   };
 
@@ -172,6 +228,65 @@ function AliasForm() {
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+      {/* Устаревшие / недействительные псевдонимы */}
+      {staleAliases.length > 0 && (
+        <div className="card">
+          <div style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '12px',
+            marginBottom: '12px',
+          }}>
+            <div>
+              <h2 className="card-title">Устаревшие псевдонимы</h2>
+              <p style={{ color: 'var(--color-text-secondary)', fontSize: '0.85rem', marginTop: '4px' }}>
+                Правила и алиасы, для которых устройство не найдено. Их можно удалить.
+              </p>
+            </div>
+            <button
+              className="btn btn-danger btn-sm"
+              onClick={handleCleanupStale}
+              disabled={staleLoading}
+            >
+              {staleLoading ? '⏳' : '🗑'} Удалить все ({staleAliases.length})
+            </button>
+          </div>
+          {staleAliases.map(item => (
+            <div
+              key={`${item.kind}-${item.name}`}
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: '12px',
+                padding: '10px 0',
+                borderBottom: '1px solid var(--color-border)',
+              }}
+            >
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <span className="badge badge-alias">⚠ {item.alias}</span>
+                  <span style={{ fontSize: '0.8rem', color: 'var(--color-text-secondary)' }}>
+                    {KIND_LABELS[item.kind] || item.kind}
+                  </span>
+                </div>
+                <div style={{ fontSize: '0.8rem', color: 'var(--color-text-secondary)', marginTop: '4px' }}>
+                  {item.reason}{item.uri ? ` · ${item.uri}` : ''}
+                </div>
+              </div>
+              <button
+                className="btn btn-outline btn-sm"
+                onClick={() => handleDeleteStale(item)}
+                disabled={staleLoading}
+              >
+                Удалить
+              </button>
+            </div>
+          ))}
         </div>
       )}
     </div>

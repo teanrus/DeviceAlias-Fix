@@ -2,13 +2,22 @@
  * alias.js — Роутер для управления псевдонимами
  *
  * POST /api/alias/assign     — назначить псевдоним
- * POST /api/alias/remove     — удалить псевдоним
+ * POST /api/alias/remove     — удалить псевдоним устройства
  * POST /api/alias/manual     — ручной ввод псевдонима
+ * POST /api/alias/delete     — удалить псевдоним по имени (в т.ч. устаревший)
  * GET  /api/alias/list       — список всех псевдонимов
+ * GET  /api/alias/stale      — список устаревших/недействительных псевдонимов
+ * POST /api/alias/cleanup    — удалить все устаревшие псевдонимы
  */
 
 import { Router } from 'express';
-import { assignAlias, removeAlias } from '../helpers/alias-manager.js';
+import {
+  assignAlias,
+  removeAlias,
+  removeAliasByName,
+  getStaleAliases,
+  cleanupStaleAliases,
+} from '../helpers/alias-manager.js';
 import { getUdevRules } from '../drivers/udev.js';
 import { sanitizeAlias, getScannerAliases } from '../drivers/scanner.js';
 import { log } from '../utils/logger.js';
@@ -99,6 +108,27 @@ router.post('/manual', (req, res) => {
 });
 
 /**
+ * POST /api/alias/delete
+ * Удаляет псевдоним по имени (работает и для отсутствующего/устаревшего устройства)
+ * Body: { alias, kind? } — kind: 'udev' | 'sane' | 'pseudonym'
+ */
+router.post('/delete', (req, res) => {
+  const { alias, kind } = req.body || {};
+
+  if (!alias) {
+    return res.status(400).json({ success: false, message: 'Необходимо имя псевдонима (alias)' });
+  }
+
+  const result = removeAliasByName(alias, kind);
+  if (result.success) {
+    log('info', 'Alias deleted by name', { alias, kind });
+    res.json({ success: true, message: result.message });
+  } else {
+    res.status(400).json({ success: false, message: result.message });
+  }
+});
+
+/**
  * GET /api/alias/list
  * Возвращает список всех назначенных псевдонимов (udev-правила и SANE-алиасы)
  */
@@ -109,6 +139,43 @@ router.get('/list', (req, res) => {
     res.json({ success: true, rules, scannerAliases });
   } catch (err) {
     log('error', 'Failed to list aliases', { error: err.message });
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+/**
+ * GET /api/alias/stale
+ * Возвращает список устаревших/недействительных псевдонимов
+ */
+router.get('/stale', (req, res) => {
+  try {
+    const stale = getStaleAliases();
+    res.json({ success: true, stale });
+  } catch (err) {
+    log('error', 'Failed to list stale aliases', { error: err.message });
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+/**
+ * POST /api/alias/cleanup
+ * Удаляет все устаревшие псевдонимы
+ */
+router.post('/cleanup', (req, res) => {
+  try {
+    const result = cleanupStaleAliases();
+    log('info', 'Stale aliases cleanup', {
+      removed: result.removed.length,
+      errors: result.errors.length,
+    });
+    res.json({
+      success: result.errors.length === 0,
+      removed: result.removed,
+      errors: result.errors,
+      remaining: result.remaining,
+    });
+  } catch (err) {
+    log('error', 'Failed to cleanup stale aliases', { error: err.message });
     res.status(500).json({ success: false, message: err.message });
   }
 });

@@ -5,7 +5,7 @@ import { sanitizeAlias as sanitizeScanner } from '../src/backend/drivers/scanner
 import { sanitizeAlias as sanitizeUdev } from '../src/backend/drivers/udev.js';
 import { sanitizeAlias as sanitizePrinter } from '../src/backend/drivers/printer.js';
 import { isUsbScanner, isUsbPrinter } from '../src/backend/drivers/usb.js';
-import { transliterate } from '../src/backend/helpers/alias-manager.js';
+import { transliterate, removeAliasByName } from '../src/backend/helpers/alias-manager.js';
 
 test('sanitizeAlias принимает корректные имена', () => {
   for (const fn of [sanitizeScanner, sanitizeUdev, sanitizePrinter]) {
@@ -33,4 +33,10 @@ test('isUsbPrinter определяется по классу и VID даже б
   assert.equal(isUsbPrinter({ vid: '0e56' }, null), true);
   assert.equal(isUsbPrinter({ vid: '1234' }, { interfaceClasses: [0x07] }), true);
   assert.equal(isUsbPrinter({ vid: '1234' }, null), false);
+});
+
+test('removeAliasByName валидирует имя и тип записи', () => {
+  assert.equal(removeAliasByName('bad name!').success, false);
+  assert.equal(removeAliasByName('').success, false);
+  assert.equal(removeAliasByName('VALID_NAME', 'unknown').success, false);
 });

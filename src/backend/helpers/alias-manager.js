@@ -7,6 +7,7 @@
 
 import {
   getScanners,
+  getScannerAliases,
   createScannerAlias,
   removeScannerAlias as removeScannerAliasDriver,
   hasScannerAlias,
@@ -24,7 +25,10 @@ import {
   isUsbPrinter,
   getPrinterUsbIdentity,
 } from '../drivers/usb.js';
-import { getUdevRules } from '../drivers/udev.js';
+import { getUdevRules, removeUdevRule, sanitizeAlias } from '../drivers/udev.js';
+import { getPseudonymList, removePseudonymEntry } from './pseudonym-list.js';
+
+const ALIAS_PREFIX = '10-da-';
 
 /**
  * @typedef {'scanner' | 'printer' | 'generic'} DeviceType
@@ -344,4 +348,263 @@ export function removeAlias(deviceId) {
 function findDeviceById(deviceId) {
   const devices = getAllDevices();
   return devices.find(d => d.id === deviceId) || null;
+}
+
+/**
+ * Извлекает VID/PID/serial из содержимого udev-правила
+ * @param {string} content
+ * @returns {{ vid?: string, pid?: string, serial?: string }}
+ */
+function parseRuleIdentity(content) {
+  const vidMatch = content.match(/ATTR\{idVendor\}=="([0-9a-fA-F]{4})"/);
+  const pidMatch = content.match(/ATTR\{idProduct\}=="([0-9a-fA-F]{4})"/);
+  const serialMatch = content.match(/ATTR\{serial\}=="((?:\\.|[^"])*)"/);
+
+  return {
+    vid: vidMatch ? vidMatch[1].toLowerCase() : undefined,
+    pid: pidMatch ? pidMatch[1].toLowerCase() : undefined,
+    serial: serialMatch ? serialMatch[1].replace(/\\(.)/g, '$1') : undefined,
+  };
+}
+
+/**
+ * Извлекает URI сканера из содержимого SANE-алиаса
+ * @param {string} content
+ * @returns {string | undefined}
+ */
+function parseScannerAliasUri(content) {
+  const lines = String(content || '').split('\n').map(l => l.trim()).filter(Boolean);
+  if (lines.length === 0) return undefined;
+
+  // Формат: "<rule-name> <uri>" и/или "alias <name> <uri>"
+  const aliasLine = lines.find(l => /^alias\s+/.test(l));
+  if (aliasLine) {
+    const parts = aliasLine.split(/\s+/);
+    if (parts.length >= 3) return parts.slice(2).join(' ');
+  }
+  const parts = lines[0].split(/\s+/);
+  if (parts.length >= 2) return parts.slice(1).join(' ');
+  return undefined;
+}
+
+/**
+ * Находит устаревшие (недействительные) псевдонимы:
+ * правила/алиасы, для которых устройство не обнаружено,
+ * и записи списка без соответствующего файла алиаса.
+ * @returns {{ kind: string, alias: string, name: string, type: string, reason: string, uri?: string }[]}
+ */
+export function getStaleAliases() {
+  const devices = getAllDevices();
+  const rules = getUdevRules();
+  const scannerAliases = getScannerAliases();
+  const pseudonymEntries = getPseudonymList();
+
+  // URI сканеров, которые SANE реально видит сейчас
+  const currentScannerUris = new Set(
+    devices
+      .filter(d => d.type === 'scanner' && typeof d.uri === 'string' && d.uri.includes(':'))
+      .map(d => d.uri)
+  );
+
+  const stale = [];
+
+  // udev-правила, не соответствующие ни одному обнаруженному устройству
+  for (const rule of rules) {
+    const alias = rule.name.startsWith(ALIAS_PREFIX)
+      ? rule.name.slice(ALIAS_PREFIX.length)
+      : rule.name;
+    const typeMatch = rule.content.match(/#\s*Type:\s*(\w+)/i);
+    const type = typeMatch
+      ? typeMatch[1].toLowerCase()
+      : (/printer\//.test(rule.content) ? 'printer' : 'generic');
+
+    const identity = parseRuleIdentity(rule.content);
+    if (!identity.vid || !identity.pid) {
+      stale.push({
+        kind: 'udev',
+        alias,
+        name: rule.name,
+        type,
+        reason: 'Правило не содержит корректных VID/PID',
+      });
+      continue;
+    }
+
+    const present = devices.some(d => {
+      if (!d.vid || !d.pid) return false;
+      if (String(d.vid).toLowerCase() !== identity.vid) return false;
+      if (String(d.pid).toLowerCase() !== identity.pid) return false;
+      // Если правило привязано к serial, а у устройства serial известен —
+      // требуем совпадения; неизвестный serial не считаем поводом удалять
+      if (identity.serial && d.serial && d.serial !== identity.serial) return false;
+      return true;
+    });
+
+    if (!present) {
+      stale.push({
+        kind: 'udev',
+        alias,
+        name: rule.name,
+        type,
+        reason: 'Устройство не найдено',
+      });
+    }
+  }
+
+  // SANE-алиасы, URI которых не обнаружен
+  for (const sa of scannerAliases) {
+    const uri = parseScannerAliasUri(sa.content);
+    if (!uri) {
+      stale.push({
+        kind: 'sane',
+        alias: sa.alias,
+        name: sa.name,
+        type: 'scanner',
+        reason: 'Не удалось определить URI алиаса',
+      });
+      continue;
+    }
+    if (!currentScannerUris.has(uri)) {
+      stale.push({
+        kind: 'sane',
+        alias: sa.alias,
+        name: sa.name,
+        type: 'scanner',
+        uri,
+        reason: 'URI сканера не найден в SANE',
+      });
+    }
+  }
+
+  // Записи pseudonym-list без соответствующего файла правила/алиаса
+  const scannerAliasNames = new Set(scannerAliases.map(a => a.name));
+  const ruleNames = new Set(rules.map(r => r.name));
+  for (const entry of pseudonymEntries) {
+    if (!entry.ruleName.startsWith(ALIAS_PREFIX)) continue;
+    if (scannerAliasNames.has(entry.ruleName) || ruleNames.has(entry.ruleName)) continue;
+    stale.push({
+      kind: 'pseudonym',
+      alias: entry.ruleName.slice(ALIAS_PREFIX.length),
+      name: entry.ruleName,
+      type: 'scanner',
+      reason: 'Файл псевдонима отсутствует',
+    });
+  }
+
+  return stale;
+}
+
+/**
+ * Удаляет одну запись устаревшего псевдонима
+ * @param {{ kind: string, alias: string }} record
+ * @returns {{ success: boolean, message: string }}
+ */
+function removeAliasRecord(record) {
+  const alias = record?.alias;
+  if (!alias || typeof alias !== 'string') {
+    return { success: false, message: 'Некорректная запись псевдонима' };
+  }
+  const sanitized = sanitizeAlias(alias);
+  if (!sanitized) {
+    return { success: false, message: 'Недопустимое имя псевдонима' };
+  }
+
+  switch (record.kind) {
+    case 'sane':
+      return removeScannerAliasDriver(sanitized);
+    case 'pseudonym': {
+      const ok = removePseudonymEntry(`${ALIAS_PREFIX}${sanitized}`);
+      return ok
+        ? { success: true, message: 'Запись списка псевдонимов удалена' }
+        : { success: false, message: 'Не удалось удалить запись списка псевдонимов' };
+    }
+    case 'udev': {
+      const rule = getUdevRules().find(r => r.name === `${ALIAS_PREFIX}${sanitized}`);
+      if (rule) {
+        const typeMatch = rule.content.match(/#\s*Type:\s*(\w+)/i);
+        const type = typeMatch ? typeMatch[1].toLowerCase() : '';
+        if (type === 'scanner' || /devicealias\//.test(rule.content)) {
+          return removeScannerAliasDriver(sanitized);
+        }
+        if (type === 'printer' || /printer\//.test(rule.content)) {
+          return removePrinterAliasDriver(sanitized);
+        }
+      }
+      return removeUdevRule(sanitized);
+    }
+    default:
+      return { success: false, message: 'Неизвестный тип записи псевдонима' };
+  }
+}
+
+/**
+ * Удаляет псевдоним по имени (в том числе для отсутствующего устройства)
+ * @param {string} aliasName
+ * @param {'udev' | 'sane' | 'pseudonym'} [kind]
+ * @returns {{ success: boolean, message: string }}
+ */
+export function removeAliasByName(aliasName, kind) {
+  const sanitized = sanitizeAlias(aliasName);
+  if (!sanitized) {
+    return { success: false, message: 'Недопустимое имя псевдонима' };
+  }
+
+  if (kind) {
+    if (!['udev', 'sane', 'pseudonym'].includes(kind)) {
+      return { success: false, message: 'Неизвестный тип записи псевдонима' };
+    }
+    return removeAliasRecord({ kind, alias: sanitized });
+  }
+
+  let removed = false;
+  const scannerFile = hasScannerAlias(sanitized);
+  const rule = getUdevRules().find(r => r.name === `${ALIAS_PREFIX}${sanitized}`);
+
+  if (scannerFile) {
+    const res = removeScannerAliasDriver(sanitized);
+    if (res.success) removed = true;
+  } else if (rule) {
+    const typeMatch = rule.content.match(/#\s*Type:\s*(\w+)/i);
+    const type = typeMatch ? typeMatch[1].toLowerCase() : '';
+    const res = (type === 'printer' || /printer\//.test(rule.content))
+      ? removePrinterAliasDriver(sanitized)
+      : removeScannerAliasDriver(sanitized);
+    if (res.success) removed = true;
+  }
+
+  const pseudonymRuleName = `${ALIAS_PREFIX}${sanitized}`;
+  if (getPseudonymList().some(e => e.ruleName === pseudonymRuleName)) {
+    removePseudonymEntry(pseudonymRuleName);
+    removed = true;
+  }
+
+  if (!removed) {
+    return { success: false, message: 'Псевдоним не найден' };
+  }
+  return { success: true, message: `Псевдоним "${sanitized}" удалён` };
+}
+
+/**
+ * Удаляет все устаревшие псевдонимы
+ * @returns {{ removed: object[], errors: object[], remaining: object[] }}
+ */
+export function cleanupStaleAliases() {
+  const stale = getStaleAliases();
+  const removed = [];
+  const errors = [];
+
+  for (const item of stale) {
+    const res = removeAliasRecord(item);
+    if (res.success) {
+      removed.push(item);
+    } else {
+      errors.push({ ...item, message: res.message });
+    }
+  }
+
+  return {
+    removed,
+    errors,
+    remaining: getStaleAliases(),
+  };
 }
