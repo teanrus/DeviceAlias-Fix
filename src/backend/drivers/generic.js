@@ -145,7 +145,7 @@ export function getStorageDevices() {
       removable: readAttr(sysPath, 'removable') === '1',
       sizeBytes,
       parent: true,
-      matchExtra: 'ENV{DEVTYPE}=="disk", ENV{ID_BUS}=="usb",',
+      matchExtra: 'ENV{DEVTYPE}=="disk",',
     });
   }
 
@@ -380,7 +380,7 @@ export function createGenericAlias(device, aliasName) {
   if (device.type === 'storage') {
     params.subsystem = 'block';
     params.parent = true;
-    params.matchExtra = device.matchExtra || 'ENV{DEVTYPE}=="disk", ENV{ID_BUS}=="usb",';
+    params.matchExtra = device.matchExtra || 'ENV{DEVTYPE}=="disk",';
   } else if (device.type === 'serial') {
     params.subsystem = 'tty';
     params.parent = true;

@@ -164,10 +164,12 @@ mkdir -p /etc/$PACKAGE/profiles
 chown -R root:root /var/log/$PACKAGE
 chmod 755 /var/log/$PACKAGE
 
-# Активируем службу
+# Активируем службу и перезапускаем, если она уже была запущена
+# (например, при обновлении пакета)
 if systemctl list-unit-files ${PACKAGE}.service &>/dev/null; then
     systemctl daemon-reload
     systemctl enable ${PACKAGE}.service
+    systemctl try-restart ${PACKAGE}.service 2>/dev/null || true
 fi
 
 # Перезагружаем правила udev
@@ -187,7 +189,11 @@ chmod 755 "$PACKAGE_ROOT/DEBIAN/postinst"
 cat > "$PACKAGE_ROOT/DEBIAN/prerm" << 'EOF'
 #!/bin/bash
 set -e
-systemctl disable devicealias-fix.service 2>/dev/null || true
+if [ "$1" = "remove" ]; then
+    systemctl disable --now devicealias-fix.service 2>/dev/null || true
+else
+    systemctl disable devicealias-fix.service 2>/dev/null || true
+fi
 EOF
 chmod 755 "$PACKAGE_ROOT/DEBIAN/prerm"
 
