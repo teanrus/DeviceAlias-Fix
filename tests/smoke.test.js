@@ -6,6 +6,7 @@ import { sanitizeAlias as sanitizeUdev, buildUdevRuleContent } from '../src/back
 import { sanitizeAlias as sanitizePrinter } from '../src/backend/drivers/printer.js';
 import { isUsbScanner, isUsbPrinter } from '../src/backend/drivers/usb.js';
 import { transliterate, removeAliasByName } from '../src/backend/helpers/alias-manager.js';
+import { countUniqueAliases } from '../src/backend/routes/diagnose.js';
 
 test('sanitizeAlias принимает корректные имена', () => {
   for (const fn of [sanitizeScanner, sanitizeUdev, sanitizePrinter]) {
@@ -39,6 +40,24 @@ test('removeAliasByName валидирует имя и тип записи', () 
   assert.equal(removeAliasByName('bad name!').success, false);
   assert.equal(removeAliasByName('').success, false);
   assert.equal(removeAliasByName('VALID_NAME', 'unknown').success, false);
+});
+
+test('countUniqueAliases считает уникальные псевдонимы из всех источников', () => {
+  const count = countUniqueAliases(
+    [
+      { name: '10-da-JETFLASHBAC' },
+      { name: '10-da-GIA_SCANNER' },
+      { name: '10-da-PRINTER_01' },
+    ],
+    [
+      { alias: 'GIA_SCANNER', name: '10-da-GIA_SCANNER' },
+    ],
+    [
+      { ruleName: '10-da-GIA_SCANNER' },
+    ]
+  );
+  assert.equal(count, 3);
+  assert.equal(countUniqueAliases([], [], []), 0);
 });
 
 test('buildUdevRuleContent формирует правила для block, tty и usb', () => {

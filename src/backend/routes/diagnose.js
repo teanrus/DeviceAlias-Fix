@@ -9,10 +9,43 @@ import { checkDependencies, checkRootAccess } from '../helpers/dependency-check.
 import { detectDistro } from '../utils/distro.js';
 import { getPseudonymList } from '../helpers/pseudonym-list.js';
 import { getUdevRules } from '../drivers/udev.js';
-import { getScanners } from '../drivers/scanner.js';
+import { getScanners, getScannerAliases } from '../drivers/scanner.js';
 import { getPrinters } from '../drivers/printer.js';
+import { getGenericDevices } from '../drivers/generic.js';
 import { getUsbDevices } from '../drivers/usb.js';
 import { log } from '../utils/logger.js';
+
+const ALIAS_PREFIX = '10-da-';
+
+/**
+ * Считает уникальные имена псевдонимов по всем источникам:
+ * udev-правила, SANE-алиасы и записи списка псевдонимов.
+ * @param {object[]} udevRules
+ * @param {object[]} scannerAliases
+ * @param {object[]} pseudonyms
+ * @returns {number}
+ */
+export function countUniqueAliases(udevRules, scannerAliases, pseudonyms) {
+  const names = new Set();
+
+  for (const rule of udevRules || []) {
+    const name = String(rule?.name || '');
+    if (!name) continue;
+    names.add(name.startsWith(ALIAS_PREFIX) ? name.slice(ALIAS_PREFIX.length) : name);
+  }
+  for (const alias of scannerAliases || []) {
+    const name = String(alias?.alias || alias?.name || '');
+    if (!name) continue;
+    names.add(name.startsWith(ALIAS_PREFIX) ? name.slice(ALIAS_PREFIX.length) : name);
+  }
+  for (const entry of pseudonyms || []) {
+    const name = String(entry?.ruleName || '');
+    if (!name) continue;
+    names.add(name.startsWith(ALIAS_PREFIX) ? name.slice(ALIAS_PREFIX.length) : name);
+  }
+
+  return names.size;
+}
 
 const router = Router();
 
@@ -27,9 +60,12 @@ router.get('/', (req, res) => {
     const root = checkRootAccess();
     const pseudonyms = getPseudonymList();
     const udevRules = getUdevRules();
+    const scannerAliases = getScannerAliases();
     const scanners = getScanners();
     const printers = getPrinters();
+    const genericDevices = getGenericDevices();
     const usbDevices = getUsbDevices();
+    const totalPseudonyms = countUniqueAliases(udevRules, scannerAliases, pseudonyms);
 
     const report = {
       success: true,
@@ -45,9 +81,11 @@ router.get('/', (req, res) => {
         printers: printers.length,
       },
       aliases: {
-        totalPseudonyms: pseudonyms.length,
+        totalPseudonyms,
         totalUdevRules: udevRules.length,
+        totalScannerAliases: scannerAliases.length,
         pseudonyms,
+        scannerAliases,
         udevRules,
       },
       recommendations: [],
@@ -67,8 +105,8 @@ router.get('/', (req, res) => {
       );
     }
 
-    if (scanners.length === 0 && printers.length === 0) {
-      report.recommendations.push('Подключите сканер или принтер');
+    if (scanners.length === 0 && printers.length === 0 && genericDevices.length === 0) {
+      report.recommendations.push('Подключите USB-устройство (сканер, принтер, накопитель или UART)');
     }
 
     res.json(report);
