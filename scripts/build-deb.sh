@@ -221,7 +221,13 @@ touch "$PACKAGE_ROOT/var/log/${PACKAGE_NAME}/devicealias-fix.log"
 
 # Сборка пакета
 mkdir -p "$OUTPUT_DIR"
-dpkg-deb --build --root-owner-group "$PACKAGE_ROOT" "$OUTPUT_DIR/${PACKAGE_NAME}_${VERSION}_all.deb"
+DEB_FILE="$OUTPUT_DIR/${PACKAGE_NAME}_${VERSION}_all.deb"
+dpkg-deb --build --root-owner-group "$PACKAGE_ROOT" "$DEB_FILE"
+
+# Контрольная сумма для собранного пакета
+CHECKSUM_FILE="${DEB_FILE}.sha256"
+( cd "$OUTPUT_DIR" && sha256sum "$(basename "$DEB_FILE")" > "$(basename "$CHECKSUM_FILE")" )
 
 echo ""
-echo "Готово: ${OUTPUT_DIR}/${PACKAGE_NAME}_${VERSION}_all.deb"
+echo "Готово: ${DEB_FILE}"
+echo "SHA256: ${CHECKSUM_FILE}"

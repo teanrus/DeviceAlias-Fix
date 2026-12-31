@@ -1,4 +1,4 @@
-name: Build and publish DEB package
+name: Build and publish DEB and RPM packages
 
 on:
   push:
@@ -13,7 +13,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: publish-deb-package
+  group: publish-packages
   cancel-in-progress: false
 
 jobs:
@@ -29,14 +29,18 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Install DEB package builder
+      - name: Install package builders
         run: |
           sudo apt-get update
-          sudo apt-get install --yes dpkg-dev
+          sudo apt-get install --yes dpkg-dev rpm
           command -v dpkg-deb
+          command -v rpmbuild
 
       - name: Build Debian package
         run: bash ./scripts/build-deb.sh
+
+      - name: Build RPM package
+        run: bash ./scripts/build-rpm.sh
 
       - name: Collect build artifacts
         run: |
@@ -47,12 +51,18 @@ jobs:
         run: |
           cd dist/packages
           ls -la
-          sha256sum -- *.deb > SHA256SUMS 2>/dev/null || true
+
+          # Проверяем персональные файлы контрольных сумм, созданные скриптами сборки
+          sha256sum -c -- *.sha256
+
+          # Дополнительно формируем общий SHA256SUMS для всех пакетов
+          sha256sum -- *.deb *.rpm > SHA256SUMS 2>/dev/null || sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
 
       - name: Upload build artifacts (for debugging)
         uses: actions/upload-artifact@v4
         with:
-          name: devicealias-fix-deb-package
+          name: devicealias-fix-packages
           path: dist/packages/
           retention-days: 7
 
@@ -65,8 +75,8 @@ jobs:
             gh release create dist \
               --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" \
-              --title "DeviceAlias-Fix DEB package (Latest)" \
-              --notes "Automated Debian package built from the main branch for Astra Linux SE."
+              --title "DeviceAlias-Fix packages (Latest)" \
+              --notes "Automated DEB (Astra Linux SE) and RPM (РЕД ОС 7.3/8+) packages built from the main branch."
           else
             echo "Release 'dist' already exists. Updating assets..."
           fi

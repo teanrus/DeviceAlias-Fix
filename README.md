@@ -8,7 +8,7 @@
 
 ![banner](assets/devicealias-fix-banner.png)
 
-**DeviceAlias-Fix** — локальное веб-приложение для автоматического назначения постоянных псевдонимов USB-оборудованию: сканерам, принтерам, накопителям, UART-адаптерам и другим USB-устройствам. После настройки устройство всегда доступно по фиксированному имени, независимо от шины, номера устройства или статуса (спящий режим, переподключение).
+**DeviceAlias-Fix** — локальное веб-приложение для автоматического назначения постоянных псевдонимов USB-оборудованию: сканерам, принтерам, накопителям, UART-адаптерам и другим USB-устройствам. Поддерживаются Astra Linux SE (DEB) и РЕД ОС 7.3/8+ (RPM). После настройки устройство всегда доступно по фиксированному имени, независимо от шины, номера устройства или статуса (спящий режим, переподключение).
 
 ---
 
@@ -52,19 +52,27 @@ VID/PID и серийному номеру, поэтому сохраняютс�
 
 | Компонент | Минимальная версия | Примечание |
 | ----------- | ------------------- | ------------ |
-| Операционная система | Astra Linux SE 1.8 | Разработка и тестирование осуществлялись в ALSE 1.8.7 |
-| Node.js | >= 18.0.0 | Для запуска приложения |
+| Операционная система | Astra Linux SE 1.8, РЕД ОС 7.3 / 8+ | DEB-пакет для Astra Linux SE, RPM-пакет для РЕД ОС |
+| Node.js | >= 18.0.0 | Для запуска приложения (указан в зависимостях пакетов) |
 | Права доступа | Root (sudo) | Обязательны для настройки udev и SANE |
 | Браузер | Современный | Для работы веб-интерфейса |
 
 ### Зависимости
 
 ```bash
-# Обязательные пакеты
-libsane1           # Библиотека сканирования (в Astra Linux)
+# Базовые (требуются обоими пакетами)
+nodejs >= 18.0.0
+systemd
+udev
+
+# Astra Linux SE / Debian (DEB)
+libsane1           # Библиотека сканирования
 sane-utils         # Утилиты SANE
-udev               # Управление устройствами
 libusb-1.0-0       # Доступ к USB
+
+# РЕД ОС / RPM (названия пакетов SANE/CUPS могут отличаться по версии)
+sane-backends      # SANE
+libusb             # Доступ к USB
 
 # Рекомендуемые (для принтеров)
 cups               # Common UNIX Printing System
@@ -79,19 +87,35 @@ cups-client        # Утилиты CUPS (lpstat)
 
 Готовые пакеты автоматически собираются при каждом обновлении в ветке `main` и публикуются в разделе **Releases** репозитория.
 
-1. Перейдите в раздел [Releases](https://github.com/teanrus/DeviceAlias-Fix/releases) и скачайте последний файл `devicealias-fix_*.deb`
+1. Перейдите в раздел [Releases](https://github.com/teanrus/DeviceAlias-Fix/releases) и скачайте пакет для вашей ОС:
+   - `devicealias-fix_*.deb` — Astra Linux SE и другие DEB-дистрибутивы;
+   - `devicealias-fix-*.noarch.rpm` — РЕД ОС 7.3/8+ и другие RPM-дистрибутивы.
 
 2. Проверьте контрольную сумму (опционально, но рекомендуется):
 
    ```bash
-   # Скачайте также файл SHA256SUMS из того же релиза
+   # Для каждого пакета в релизе есть свой файл контрольной суммы
+   # (например, devicealias-fix_2.0.3-3_all.deb.sha256)
+   sha256sum -c devicealias-fix*.sha256
+
+   # Либо общий файл SHA256SUMS для всех пакетов релиза
    sha256sum -c SHA256SUMS
    ```
 
 3. Установите пакет:
 
+   **Astra Linux SE / DEB:**
+
    ```bash
    sudo apt install ./devicealias-fix_*.deb
+   ```
+
+   **РЕД ОС / RPM:**
+
+   ```bash
+   sudo dnf install ./devicealias-fix-*.noarch.rpm
+   # для систем без dnf:
+   # sudo yum localinstall ./devicealias-fix-*.noarch.rpm
    ```
 
    При установке создаётся ярлык **DeviceAlias-Fix** в меню приложений, устанавливаются иконки, а служба включается автоматически. При обновлении пакета работающая служба перезапускается.
@@ -122,6 +146,19 @@ sudo npm start
 
 После настройки откройте в браузере: `http://localhost:18080`
 
+### Сборка пакетов
+
+```bash
+# DEB-пакет (Astra Linux SE / Debian, требуется dpkg-deb)
+bash scripts/build-deb.sh
+
+# RPM-пакет (РЕД ОС / RPM, требуется rpmbuild из rpm-build)
+bash scripts/build-rpm.sh
+```
+
+Пакеты сохраняются в `dist/packages/`. В CI (GitHub Actions) собираются оба
+пакета — DEB и RPM — и публикуются в разделе Releases.
+
 ### Проверка исходников
 
 ```bash
@@ -133,7 +170,7 @@ npm run lint   # ESLint
 
 ## 🗑️ Удаление
 
-### Из пакета
+### Из DEB-пакета (Astra Linux SE)
 
 Обычное удаление сохраняет настроенные псевдонимы и правила:
 
@@ -153,6 +190,27 @@ sudo systemctl daemon-reload
 ```bash
 sudo systemctl status devicealias-fix
 curl -s http://127.0.0.1:18080/api/health
+```
+
+### Из RPM-пакета (РЕД ОС)
+
+```bash
+sudo dnf remove devicealias-fix
+# для систем без dnf:
+# sudo yum remove devicealias-fix
+sudo systemctl daemon-reload
+```
+
+RPM сохраняет конфигурационные файлы (`%config(noreplace)`):
+`/etc/sysconfig/devicealias-fix` и `/etc/devicealias-fix/profiles/profiles.json`,
+а также созданные приложением правила и алиасы. Для полной очистки:
+
+```bash
+sudo rm -f /etc/udev/rules.d/10-da-*.rules
+sudo rm -f /etc/sane.d/dll.aliases.d/10-da-*.alias
+sudo rm -rf /etc/devicealias-fix /var/log/devicealias-fix
+sudo rm -f /etc/sysconfig/devicealias-fix
+sudo udevadm control --reload-rules
 ```
 
 ### Из исходников
@@ -175,6 +233,7 @@ sudo systemctl daemon-reload
 sudo rm -f /etc/udev/rules.d/10-da-*.rules
 sudo rm -f /etc/sane.d/dll.aliases.d/10-da-*.alias
 sudo rm -rf /etc/devicealias-fix /var/log/devicealias-fix
+sudo rm -f /etc/default/devicealias-fix /etc/sysconfig/devicealias-fix
 ```
 
 ---
@@ -186,7 +245,7 @@ sudo rm -rf /etc/devicealias-fix /var/log/devicealias-fix
 Откройте `http://localhost:18080` (или ярлык **DeviceAlias-Fix** в меню приложений).
 
 1. Вкладка **«Устройства»** — все обнаруженные устройства: сканеры, принтеры, накопители, UART-адаптеры и прочие USB. В карточке показаны тип, URI/путь, VID/PID, серийный номер и назначенный псевдоним.
-2. Вкладка **«Псевдонимы»** — выберите устройство и введите имя псевдонима (латиница, цифры, `_`, 3–32 символа) или оставьте `auto` для автоматического имени из названия устройства. Нажмите **«Назначить псевдоним»** — будут созданы необходимые правила udev/SANE.
+2. Вкладка **«Псевдонимы»** — выберите устройство и введите имя псевдонима (латиница, цифры, `_`, 3–32 символа) или оставьте `auto` для автоматического имени из названия устройства. Нажмите **«Назначить псевдоним»** — будут созданы необходимые правила udev/SANE. Чтобы переименовать уже назначенный псевдоним, выберите устройство в списке, введите новое имя и нажмите **«Изменить псевдоним»**.
 3. В том же разделе отображаются **устаревшие псевдонимы** — правила и алиасы, для которых устройство не найдено. Их можно удалить по одному или кнопкой **«Удалить все»**.
 4. Вкладка **«Диагностика»** — дистрибутив, права root, зависимости, количество устройств и псевдонимов, рекомендации.
 5. Вкладка **«Логи»** — просмотр журнала приложения (автообновление, очистка).
@@ -214,7 +273,8 @@ tail -f /var/log/devicealias-fix/devicealias-fix.log
 
 ### Конфигурация
 
-Параметры службы задаются в `/etc/default/devicealias-fix`:
+Параметры службы задаются в `/etc/default/devicealias-fix` (Astra Linux SE / DEB)
+или `/etc/sysconfig/devicealias-fix` (РЕД ОС / RPM):
 
 ```bash
 PORT=18080
@@ -234,6 +294,7 @@ LOG_LEVEL=info
 | POST | `/api/devices/refresh` | Обновить список |
 | POST | `/api/alias/assign` | Назначить псевдоним (`deviceId`, `aliasName`) |
 | POST | `/api/alias/manual` | Ручной псевдоним (`deviceId`, `aliasName`, поддерживает `auto`) |
+| POST | `/api/alias/rename` | Переименовать псевдоним устройства (`deviceId`, `aliasName`) |
 | POST | `/api/alias/remove` | Удалить псевдоним устройства (`deviceId`) |
 | POST | `/api/alias/delete` | Удалить псевдоним по имени (`alias`, `kind`) |
 | POST | `/api/alias/cleanup` | Удалить все устаревшие псевдонимы |
