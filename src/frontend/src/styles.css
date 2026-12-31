@@ -13,6 +13,9 @@
   --color-border: #e2e8f0;
   --color-badge-scanner: #8b5cf6;
   --color-badge-printer: #06b6d4;
+  --color-badge-storage: #d97706;
+  --color-badge-serial: #10b981;
+  --color-badge-usb: #64748b;
   --radius: 8px;
   --shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
   --shadow-lg: 0 4px 6px rgba(0, 0, 0, 0.1);
@@ -262,6 +265,21 @@ body {
 .badge-printer {
   background: rgba(6, 182, 212, 0.1);
   color: var(--color-badge-printer);
+}
+
+.badge-storage {
+  background: rgba(217, 119, 6, 0.1);
+  color: var(--color-badge-storage);
+}
+
+.badge-serial {
+  background: rgba(16, 185, 129, 0.1);
+  color: var(--color-badge-serial);
+}
+
+.badge-usb {
+  background: rgba(100, 116, 139, 0.1);
+  color: var(--color-badge-usb);
 }
 
 .badge-alias {

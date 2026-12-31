@@ -1,6 +1,14 @@
 import React, { useState } from 'react';
 import api from '../services/api';
 
+const TYPE_META = {
+  scanner: { label: '📠 Сканер', cls: 'scanner' },
+  printer: { label: '🖨️ Принтер', cls: 'printer' },
+  storage: { label: '💾 Накопитель', cls: 'storage' },
+  serial: { label: '🔌 UART/USB', cls: 'serial' },
+  usb: { label: '🔗 USB', cls: 'usb' },
+};
+
 /**
  * DeviceList — Отображение списка устройств
  */
@@ -54,13 +62,15 @@ function DeviceList({ devices, loading, lastRefresh, onRefresh }) {
       )}
 
       <div className="device-grid">
-        {devices.map(device => (
+        {devices.map(device => {
+          const typeMeta = TYPE_META[device.type] || { label: device.type, cls: 'usb' };
+          return (
           <div key={device.id} className="device-card">
             <div className="device-card-header">
               <span className="device-name">{device.name || 'Без имени'}</span>
               <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                <span className={`badge badge-${device.type}`}>
-                  {device.type === 'scanner' ? '📠 Сканер' : '🖨️ Принтер'}
+                <span className={`badge badge-${typeMeta.cls}`}>
+                  {typeMeta.label}
                 </span>
                 {device.hasAlias && (
                   <span className="badge badge-alias">✓ {device.alias}</span>
@@ -119,7 +129,8 @@ function DeviceList({ devices, loading, lastRefresh, onRefresh }) {
               )}
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

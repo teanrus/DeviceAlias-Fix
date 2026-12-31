@@ -1,6 +1,6 @@
 # DeviceAlias-Fix
 
-[![Version](https://img.shields.io/badge/Version-2.0.2-blue?style=for-the-badge)](https://github.com/teanrus/DeviceAlias-Fix/releases)
+[![Version](https://img.shields.io/badge/Version-2.0.3-blue?style=for-the-badge)](https://github.com/teanrus/DeviceAlias-Fix/releases)
 [![Package](https://img.shields.io/badge/Package-.deb-orange?style=for-the-badge)](https://ru.wikipedia.org/wiki/Deb_(формат_файлов)?ysclid=my8amx1k3f188768101)
 [![Platform](https://img.shields.io/badge/OS-Astra_Linux_SE_1.8-red?style=for-the-badge)](https://astralinux.ru/)
 ![Stack](https://img.shields.io/badge/Stack-Node.js_+_React-cyan?style=for-the-badge)
@@ -30,7 +30,15 @@
 | ----- | ----------- | --------- |
 | **Сканеры** | SANE (`scanimage -L`) | Canon DR-M140/160/260, Fujitsu fi-6130/6220, Epson, Plustek |
 | **Принтеры** | CUPS (`lpstat -p`) | Canon, HP, Epson, Brother, Samsung и любые CUPS-совместимые |
-| **USB-устройства** | `lsusb` | Любые устройства с классом Scanner (0x0B) или Printer (0x07) |
+| **USB-устройства** | `lsusb` | Устройства с классом Scanner (0x0B) или Printer (0x07) |
+| **USB-накопители** | sysfs (`/sys/block`) | Флешки, внешние диски (`/dev/devicealias/ИМЯ` → `/dev/sdX`) |
+| **UART/RS-485 адаптеры** | sysfs (`/sys/class/tty`) | CH340, FTDI, CP210x, PL2303 (`ttyUSB*`, `ttyACM*`) |
+| **Прочие USB-устройства** | sysfs (`/sys/bus/usb/devices`) | Устройства с уникальным VID/PID/serial (raw USB) |
+
+Для накопителей псевдоним создаёт символическую ссылку на дисковое устройство,
+для UART-адаптеров — на `/dev/ttyUSB*` или `/dev/ttyACM*` с правами `0660` и группой `dialout`,
+для прочих USB — ссылку на raw-устройство `/dev/bus/usb/...`. Правила привязываются по
+VID/PID и серийному номеру, поэтому сохраняются после переподключения.
 
 ---
 

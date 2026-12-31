@@ -1,6 +1,6 @@
 {
   "name": "devicealias-fix",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "packageRelease": 0,
   "description": "Универсальный инструмент назначения постоянных псевдонимов USB-устройствам (сканеры и принтеры) для Astra Linux",
   "main": "src/backend/server.js",

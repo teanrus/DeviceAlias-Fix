@@ -1,5 +1,27 @@
 # История изменений
 
+## 2.0.3-0 Псевдонимы для флешек, UART и других USB-устройств
+
+### Добавлено
+
+- Драйвер generic-устройств (`src/backend/drivers/generic.js`):
+  - USB-накопители — обнаружение через `/sys/block`, путь `/dev/sdX`;
+  - UART/RS-485 адаптеры — через `/sys/class/tty` (`ttyUSB*`, `ttyACM*`);
+  - прочие USB-устройства — через `/sys/bus/usb/devices` (кроме хабов, HID, сканеров/принтеров и накопителей).
+- Псевдонимы создаются как симлинки `/dev/devicealias/ИМЯ` с привязкой по VID/PID/serial:
+  - накопители: `SUBSYSTEM=="block"`, `ENV{DEVTYPE}=="disk"`, `ENV{ID_BUS}=="usb"`;
+  - UART: `SUBSYSTEM=="tty"`, `MODE="0660"`, `GROUP="dialout"`;
+  - прочие USB: `SUBSYSTEM=="usb"`.
+- Отображение назначенных псевдонимов для generic-устройств и дедупликация с SANE/CUPS.
+- UI: типы и значки устройств (💾 Накопитель, 🔌 UART/USB, 🔗 USB), стили бейджей.
+- Тест `buildUdevRuleContent` для правил block/tty/usb.
+
+### Изменено
+
+- `udev.js`: вынесена функция `buildUdevRuleContent`, добавлены параметры `subsystem`, `parent`, `matchExtra`, `extraOptions`; перезагрузка правил с триггером подсистем `usb`, `block`, `tty`.
+- `alias-manager.js`: назначение, удаление и очистка устаревших псевдонимов для generic-устройств; разбор `ATTRS` в правилах.
+- README: таблица поддерживаемых устройств дополнена накопителями, UART и прочими USB.
+
 ## 2.0.2-0 Удаление устаревших псевдонимов
 
 ### Добавлено

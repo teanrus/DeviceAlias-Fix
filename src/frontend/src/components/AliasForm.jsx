@@ -7,6 +7,14 @@ const KIND_LABELS = {
   pseudonym: 'список псевдонимов',
 };
 
+const TYPE_ICONS = {
+  scanner: '📠',
+  printer: '🖨️',
+  storage: '💾',
+  serial: '🔌',
+  usb: '🔗',
+};
+
 /**
  * AliasForm — Форма назначения псевдонимов
  */
@@ -156,7 +164,7 @@ function AliasForm() {
               ) : (
                 availableDevices.map(device => (
                   <option key={device.id} value={device.id}>
-                    {device.name || 'Без имени'} ({device.type === 'scanner' ? '📠' : '🖨️'} {device.uri})
+                    {device.name || 'Без имени'} ({TYPE_ICONS[device.type] || '🔗'} {device.uri})
                   </option>
                 ))
               )}

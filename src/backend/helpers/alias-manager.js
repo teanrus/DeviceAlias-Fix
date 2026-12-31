@@ -25,13 +25,19 @@ import {
   isUsbPrinter,
   getPrinterUsbIdentity,
 } from '../drivers/usb.js';
+import {
+  getGenericDevices,
+  findGenericAlias,
+  createGenericAlias,
+  removeGenericAlias,
+} from '../drivers/generic.js';
 import { getUdevRules, removeUdevRule, sanitizeAlias } from '../drivers/udev.js';
 import { getPseudonymList, removePseudonymEntry } from './pseudonym-list.js';
 
 const ALIAS_PREFIX = '10-da-';
 
 /**
- * @typedef {'scanner' | 'printer' | 'generic'} DeviceType
+ * @typedef {'scanner' | 'printer' | 'storage' | 'serial' | 'usb'} DeviceType
  */
 
 /**
@@ -169,6 +175,40 @@ export function getAllDevices() {
     });
   }
 
+  // Прочие USB-устройства: накопители, UART-адаптеры и прочие устройства
+  const genericDevices = getGenericDevices();
+  for (const g of genericDevices) {
+    if (g.usbKey && seenUsbKeys.has(g.usbKey)) continue;
+
+    const identity = g.vid && g.pid
+      ? { vid: g.vid, pid: g.pid, serial: g.serial }
+      : null;
+
+    if (identity) {
+      const serialKey = `${identity.vid}:${identity.pid}:${identity.serial || ''}`;
+      const broadKey = `${identity.vid}:${identity.pid}:`;
+      if (seenPrinterIdentities.has(serialKey) || seenPrinterIdentities.has(broadKey)) {
+        continue;
+      }
+    }
+
+    if (g.usbKey) seenUsbKeys.add(g.usbKey);
+
+    const alias = findGenericAlias(g);
+    pushDevice({
+      id: buildStableId(g.type, identity, g.devicePath || g.name),
+      type: g.type,
+      name: g.name,
+      uri: g.uri || g.devicePath,
+      devicePath: g.devicePath,
+      alias,
+      vid: g.vid,
+      pid: g.pid,
+      serial: g.serial,
+      hasAlias: !!alias,
+    });
+  }
+
   // USB-устройства, которые не представлены в SANE/CUPS
   const usbDevices = getUsbDevices();
   for (const usb of usbDevices) {
@@ -256,6 +296,10 @@ export function assignAlias(deviceId, aliasName) {
       return createScannerAlias(device.uri, normalized);
     case 'printer':
       return createPrinterAlias(device.uri || device.devicePath, normalized);
+    case 'storage':
+    case 'serial':
+    case 'usb':
+      return createGenericAlias(device, normalized);
     default:
       return { success: false, message: 'Неизвестный тип устройства' };
   }
@@ -335,6 +379,10 @@ export function removeAlias(deviceId) {
       return removeScannerAliasDriver(device.alias);
     case 'printer':
       return removePrinterAliasDriver(device.alias);
+    case 'storage':
+    case 'serial':
+    case 'usb':
+      return removeGenericAlias(device.alias);
     default:
       return { success: false, message: 'Неизвестный тип устройства' };
   }
@@ -356,9 +404,9 @@ function findDeviceById(deviceId) {
  * @returns {{ vid?: string, pid?: string, serial?: string }}
  */
 function parseRuleIdentity(content) {
-  const vidMatch = content.match(/ATTR\{idVendor\}=="([0-9a-fA-F]{4})"/);
-  const pidMatch = content.match(/ATTR\{idProduct\}=="([0-9a-fA-F]{4})"/);
-  const serialMatch = content.match(/ATTR\{serial\}=="((?:\\.|[^"])*)"/);
+  const vidMatch = content.match(/ATTRS?\{idVendor\}=="([0-9a-fA-F]{4})"/i);
+  const pidMatch = content.match(/ATTRS?\{idProduct\}=="([0-9a-fA-F]{4})"/i);
+  const serialMatch = content.match(/ATTRS?\{serial\}=="((?:\\.|[^"])*)"/i);
 
   return {
     vid: vidMatch ? vidMatch[1].toLowerCase() : undefined,
@@ -523,11 +571,21 @@ function removeAliasRecord(record) {
       if (rule) {
         const typeMatch = rule.content.match(/#\s*Type:\s*(\w+)/i);
         const type = typeMatch ? typeMatch[1].toLowerCase() : '';
-        if (type === 'scanner' || /devicealias\//.test(rule.content)) {
+        if (type === 'scanner') {
           return removeScannerAliasDriver(sanitized);
         }
-        if (type === 'printer' || /printer\//.test(rule.content)) {
+        if (type === 'printer') {
           return removePrinterAliasDriver(sanitized);
+        }
+        if (['storage', 'serial', 'usb', 'generic'].includes(type)) {
+          return removeUdevRule(sanitized);
+        }
+        // Старые правила без строки Type
+        if (/printer\//.test(rule.content)) {
+          return removePrinterAliasDriver(sanitized);
+        }
+        if (/devicealias\//.test(rule.content)) {
+          return removeScannerAliasDriver(sanitized);
         }
       }
       return removeUdevRule(sanitized);
@@ -566,9 +624,14 @@ export function removeAliasByName(aliasName, kind) {
   } else if (rule) {
     const typeMatch = rule.content.match(/#\s*Type:\s*(\w+)/i);
     const type = typeMatch ? typeMatch[1].toLowerCase() : '';
-    const res = (type === 'printer' || /printer\//.test(rule.content))
-      ? removePrinterAliasDriver(sanitized)
-      : removeScannerAliasDriver(sanitized);
+    let res;
+    if (type === 'printer' || (!type && /printer\//.test(rule.content))) {
+      res = removePrinterAliasDriver(sanitized);
+    } else if (type === 'scanner' || (!type && /devicealias\//.test(rule.content))) {
+      res = removeScannerAliasDriver(sanitized);
+    } else {
+      res = removeUdevRule(sanitized);
+    }
     if (res.success) removed = true;
   }
 

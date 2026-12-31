@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { sanitizeAlias as sanitizeScanner } from '../src/backend/drivers/scanner.js';
-import { sanitizeAlias as sanitizeUdev } from '../src/backend/drivers/udev.js';
+import { sanitizeAlias as sanitizeUdev, buildUdevRuleContent } from '../src/backend/drivers/udev.js';
 import { sanitizeAlias as sanitizePrinter } from '../src/backend/drivers/printer.js';
 import { isUsbScanner, isUsbPrinter } from '../src/backend/drivers/usb.js';
 import { transliterate, removeAliasByName } from '../src/backend/helpers/alias-manager.js';
@@ -39,4 +39,48 @@ test('removeAliasByName валидирует имя и тип записи', () 
   assert.equal(removeAliasByName('bad name!').success, false);
   assert.equal(removeAliasByName('').success, false);
   assert.equal(removeAliasByName('VALID_NAME', 'unknown').success, false);
+});
+
+test('buildUdevRuleContent формирует правила для block, tty и usb', () => {
+  const storage = buildUdevRuleContent({
+    alias: 'FLASH_01',
+    vid: 'ab12',
+    pid: 'cd34',
+    serial: 'SN-1',
+    deviceType: 'storage',
+    subsystem: 'block',
+    parent: true,
+    matchExtra: 'ENV{DEVTYPE}=="disk", ENV{ID_BUS}=="usb",',
+  });
+  assert.match(storage, /# Type: storage/);
+  assert.match(storage, /SUBSYSTEM=="block"/);
+  assert.match(storage, /ENV\{DEVTYPE\}=="disk"/);
+  assert.match(storage, /ATTRS\{idVendor\}=="ab12"/);
+  assert.match(storage, /ATTRS\{serial\}=="SN-1"/);
+  assert.match(storage, /SYMLINK\+="devicealias\/FLASH_01"/);
+
+  const serial = buildUdevRuleContent({
+    alias: 'UART_01',
+    vid: '0403',
+    pid: '6001',
+    deviceType: 'serial',
+    subsystem: 'tty',
+    parent: true,
+    extraOptions: 'MODE="0660", GROUP="dialout"',
+  });
+  assert.match(serial, /SUBSYSTEM=="tty"/);
+  assert.match(serial, /MODE="0660"/);
+  assert.match(serial, /GROUP="dialout"/);
+  assert.doesNotMatch(serial, /ATTRS\{serial\}/);
+
+  const usb = buildUdevRuleContent({
+    alias: 'TOKEN_01',
+    vid: '1234',
+    pid: '5678',
+    serial: 'ABC',
+    deviceType: 'usb',
+  });
+  assert.match(usb, /SUBSYSTEM=="usb"/);
+  assert.match(usb, / ATTR\{idVendor\}=="1234"/);
+  assert.match(usb, / ATTR\{serial\}=="ABC"/);
 });
