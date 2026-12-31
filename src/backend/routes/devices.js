@@ -61,7 +61,7 @@ router.get('/:id', (req, res) => {
  */
 router.post('/refresh', (req, res) => {
   try {
-    const devices = getAllDevices();
+    const devices = getAllDevices({ force: true });
     log('info', 'Device list refreshed', { count: devices.length });
     res.json({ success: true, devices });
   } catch (err) {

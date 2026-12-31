@@ -15,7 +15,7 @@ function App() {
   const refreshDevices = async () => {
     setLoading(true);
     try {
-      const result = await api.getDevices();
+      const result = await api.refreshDevices();
       setDevices(result.devices || []);
       setLastRefresh(new Date());
     } catch (err) {

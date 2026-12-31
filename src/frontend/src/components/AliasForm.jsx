@@ -20,6 +20,7 @@ const TYPE_ICONS = {
  */
 function AliasForm() {
   const [devices, setDevices] = useState([]);
+  const [devicesLoading, setDevicesLoading] = useState(true);
   const [staleAliases, setStaleAliases] = useState([]);
   const [staleLoading, setStaleLoading] = useState(false);
   const [selectedDevice, setSelectedDevice] = useState('');
@@ -34,11 +35,14 @@ function AliasForm() {
   }, []);
 
   const loadDevices = async () => {
+    setDevicesLoading(true);
     try {
       const data = await api.getDevices();
       setDevices(data.devices || []);
     } catch (err) {
       console.error('Failed to load devices:', err);
+    } finally {
+      setDevicesLoading(false);
     }
   };
 
@@ -105,13 +109,20 @@ function AliasForm() {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    if (!selectedDevice) {
+    const selected = devices.find(d => d.id === selectedDevice);
+    if (!selected) {
       setResult({ type: 'error', message: 'Выберите устройство' });
       return;
     }
 
-    if (aliasName.toLowerCase() !== 'auto' && !/^[A-Za-z0-9_]{3,32}$/.test(aliasName)) {
+    const isAuto = aliasName.trim().toLowerCase() === 'auto';
+    if (!isAuto && !/^[A-Za-z0-9_]{3,32}$/.test(aliasName)) {
       setResult({ type: 'error', message: 'Недопустимое имя псевдонима' });
+      return;
+    }
+
+    if (selected.hasAlias && !isAuto && aliasName.trim().toUpperCase() === selected.alias) {
+      setResult({ type: 'error', message: `Псевдоним уже называется ${selected.alias}` });
       return;
     }
 
@@ -119,13 +130,18 @@ function AliasForm() {
     setResult(null);
 
     try {
-      const isAuto = aliasName.trim().toLowerCase() === 'auto';
-      const data = isAuto
-        ? await api.assignAlias(selectedDevice, 'auto')
-        : await api.manualAssign(selectedDevice, aliasName);
+      let data;
+      if (selected.hasAlias) {
+        data = await api.renameAlias(selectedDevice, isAuto ? 'auto' : aliasName.trim());
+      } else if (isAuto) {
+        data = await api.assignAlias(selectedDevice, 'auto');
+      } else {
+        data = await api.manualAssign(selectedDevice, aliasName);
+      }
       setResult({ type: 'success', message: data.message });
       setAliasName('auto');
-      loadDevices();
+      await loadDevices();
+      await loadStaleAliases();
     } catch (err) {
       setResult({ type: 'error', message: err.message });
     } finally {
@@ -133,14 +149,16 @@ function AliasForm() {
     }
   };
 
-  const availableDevices = devices.filter(d => !d.hasAlias);
+  const selectedDeviceObj = devices.find(d => d.id === selectedDevice);
+  const availableDevices = devices;
 
   return (
     <div>
       <div className="card">
-        <h2 className="card-title">Назначение псевдонима</h2>
+        <h2 className="card-title">Назначение и изменение псевдонима</h2>
         <p style={{ color: 'var(--color-text-secondary)', fontSize: '0.9rem', marginBottom: '20px' }}>
-          Выберите устройство и введите имя псевдонима для постоянного доступа
+          Выберите устройство и введите имя псевдонима. Если псевдоним уже назначен,
+          его можно изменить на новое имя.
         </p>
 
         {result && (
@@ -155,22 +173,33 @@ function AliasForm() {
             <select
               className="form-select"
               value={selectedDevice}
-              onChange={(e) => setSelectedDevice(e.target.value)}
+              onChange={(e) => {
+                setSelectedDevice(e.target.value);
+                setResult(null);
+                setAliasName('auto');
+                setValidation('');
+              }}
               required
             >
               <option value="">— Выберите устройство —</option>
-              {availableDevices.length === 0 ? (
+              {devicesLoading ? (
+                <option disabled>Загрузка устройств...</option>
+              ) : availableDevices.length === 0 ? (
                 <option disabled>Нет доступных устройств</option>
               ) : (
                 availableDevices.map(device => (
                   <option key={device.id} value={device.id}>
                     {device.name || 'Без имени'} ({TYPE_ICONS[device.type] || '🔗'} {device.uri})
+                    {device.hasAlias ? ` — ${device.alias}` : ''}
                   </option>
                 ))
               )}
             </select>
             <div className="form-hint">
-              Доступно устройств: {availableDevices.length}
+              Устройств: {availableDevices.length}
+              {selectedDeviceObj?.hasAlias && (
+                <> · текущий псевдоним: <strong>{selectedDeviceObj.alias}</strong></>
+              )}
             </div>
           </div>
 
@@ -179,7 +208,9 @@ function AliasForm() {
             <input
               type="text"
               className="form-input"
-              placeholder="auto — автоматическое назначение"
+              placeholder={selectedDeviceObj?.hasAlias
+                ? 'Новое имя псевдонима (или auto)'
+                : 'auto — автоматическое назначение'}
               value={aliasName}
               onChange={(e) => {
                 const value = e.target.value;
@@ -193,6 +224,9 @@ function AliasForm() {
             />
             <div className="form-hint">
               Латиница, цифры, подчёркивание. 3–32 символа. «auto» — автоматически.
+              {selectedDeviceObj?.hasAlias && (
+                <> Введите новое имя, чтобы переименовать псевдоним.</>
+              )}
             </div>
             {validation && (
               <div className="form-hint" style={{ color: 'var(--color-error)' }}>
@@ -204,9 +238,11 @@ function AliasForm() {
           <button
             type="submit"
             className="btn btn-primary"
-            disabled={loading || !selectedDevice || !!validation}
+            disabled={loading || devicesLoading || !selectedDevice || !!validation}
           >
-            {loading ? '⏳ Назначение...' : '🏷️ Назначить псевдоним'}
+            {loading
+              ? (selectedDeviceObj?.hasAlias ? '⏳ Переименование...' : '⏳ Назначение...')
+              : (selectedDeviceObj?.hasAlias ? '✏️ Изменить псевдоним' : '🏷️ Назначить псевдоним')}
           </button>
         </form>
       </div>
@@ -232,6 +268,18 @@ function AliasForm() {
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <span className="badge badge-alias">✓ {device.alias}</span>
+                  <button
+                    className="btn btn-outline btn-sm"
+                    onClick={() => {
+                      setSelectedDevice(device.id);
+                      setAliasName(device.alias);
+                      setValidation('');
+                      setResult(null);
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                  >
+                    ✏️ Изменить
+                  </button>
                 </div>
               </div>
             ))}

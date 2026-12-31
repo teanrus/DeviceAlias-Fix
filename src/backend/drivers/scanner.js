@@ -58,7 +58,13 @@ function getBusDevice(devicePath) {
  */
 export function getScanners() {
   try {
-    const output = execSync('scanimage -L 2>/dev/null', { encoding: 'utf-8', stdio: ['pipe', 'pipe', 'pipe'] });
+    const output = execSync('scanimage -L 2>/dev/null', {
+      encoding: 'utf-8',
+      stdio: ['pipe', 'pipe', 'pipe'],
+      // scanimage может долго перебирать сетевые бэкенды — ограничиваем ожидание
+      timeout: 2000,
+      killSignal: 'SIGKILL',
+    });
     const lines = output.trim().split('\n').filter(Boolean);
     const scanners = [];
 

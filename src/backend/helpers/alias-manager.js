@@ -35,6 +35,17 @@ import { getUdevRules, removeUdevRule, sanitizeAlias } from '../drivers/udev.js'
 import { getPseudonymList, removePseudonymEntry } from './pseudonym-list.js';
 
 const ALIAS_PREFIX = '10-da-';
+const DEVICES_CACHE_TTL = 3000;
+let devicesCache = null;
+let devicesCacheTime = 0;
+
+/**
+ * Сбрасывает кэш списка устройств (после изменения псевдонимов)
+ */
+export function invalidateDevicesCache() {
+  devicesCache = null;
+  devicesCacheTime = 0;
+}
 
 /**
  * @typedef {'scanner' | 'printer' | 'storage' | 'serial' | 'usb'} DeviceType
@@ -103,10 +114,16 @@ function buildStableId(prefix, identity, fallback) {
 }
 
 /**
- * Получает полный список всех устройств (сканеры + принтеры)
+ * Получает полный список всех устройств (сканеры, принтеры, USB)
+ * @param {{ force?: boolean }} [options]
  * @returns {Device[]}
  */
-export function getAllDevices() {
+export function getAllDevices(options = {}) {
+  const force = Boolean(options && options.force);
+  if (!force && devicesCache && (Date.now() - devicesCacheTime) < DEVICES_CACHE_TTL) {
+    return devicesCache;
+  }
+
   const devices = [];
   let idCounter = 1;
   const usedIds = new Set();
@@ -212,6 +229,9 @@ export function getAllDevices() {
   // USB-устройства, которые не представлены в SANE/CUPS
   const usbDevices = getUsbDevices();
   for (const usb of usbDevices) {
+    // Корневые USB-хабы не являются целевыми устройствами
+    if (String(usb.vid).toLowerCase() === '1d6b' && /root hub/i.test(usb.model || '')) continue;
+
     const usbKey = `${String(usb.bus).padStart(3, '0')}:${String(usb.device).padStart(3, '0')}`;
     if (seenUsbKeys.has(usbKey)) continue;
 
@@ -248,15 +268,19 @@ export function getAllDevices() {
     });
   }
 
+  devicesCache = devices;
+  devicesCacheTime = Date.now();
   return devices;
 }
 
 /**
  * Проверяет, занято ли имя псевдонима
  * @param {string} aliasName
+ * @param {string} [excludeAlias] — имя, которое не считается занятым (при переименовании)
  * @returns {boolean}
  */
-function isAliasTaken(aliasName) {
+function isAliasTaken(aliasName, excludeAlias = null) {
+  if (excludeAlias && aliasName === excludeAlias) return false;
   if (hasScannerAlias(aliasName) || hasPrinterAlias(aliasName)) return true;
   return getUdevRules().some(rule => rule.name === `10-da-${aliasName}`);
 }
@@ -279,7 +303,9 @@ export function assignAlias(deviceId, aliasName) {
 
   const requested = String(aliasName ?? '').trim();
   if (requested.toLowerCase() === 'auto') {
-    return autoAssignAlias(device);
+    const result = autoAssignAlias(device);
+    if (result.success) invalidateDevicesCache();
+    return result;
   }
 
   const normalized = requested.toUpperCase();
@@ -291,28 +317,60 @@ export function assignAlias(deviceId, aliasName) {
     return { success: false, message: `Псевдоним "${normalized}" уже используется` };
   }
 
+  const result = createAliasForDevice(device, normalized);
+  if (result.success) invalidateDevicesCache();
+  return result;
+}
+
+/**
+ * Создаёт псевдоним для устройства через соответствующий драйвер
+ * @param {Device} device
+ * @param {string} aliasName
+ * @returns {{ success: boolean, message: string }}
+ */
+function createAliasForDevice(device, aliasName) {
   switch (device.type) {
     case 'scanner':
-      return createScannerAlias(device.uri, normalized);
+      return createScannerAlias(device.uri, aliasName);
     case 'printer':
-      return createPrinterAlias(device.uri || device.devicePath, normalized);
+      return createPrinterAlias(device.uri || device.devicePath, aliasName);
     case 'storage':
     case 'serial':
     case 'usb':
-      return createGenericAlias(device, normalized);
+      return createGenericAlias(device, aliasName);
     default:
       return { success: false, message: 'Неизвестный тип устройства' };
   }
 }
 
 /**
- * Автоматически назначает псевдоним на основе имени устройства
+ * Удаляет псевдоним устройства через соответствующий драйвер
  * @param {Device} device
+ * @param {string} aliasName
  * @returns {{ success: boolean, message: string }}
  */
-function autoAssignAlias(device) {
-  // Генерируем псевдоним из имени: транслитерируем кириллицу,
-  // убираем спецсимволы, переводим в UPPER
+function removeAliasForDevice(device, aliasName) {
+  switch (device.type) {
+    case 'scanner':
+      return removeScannerAliasDriver(aliasName);
+    case 'printer':
+      return removePrinterAliasDriver(aliasName);
+    case 'storage':
+    case 'serial':
+    case 'usb':
+      return removeGenericAlias(aliasName);
+    default:
+      return { success: false, message: 'Неизвестный тип устройства' };
+  }
+}
+
+/**
+ * Формирует базовое имя псевдонима из названия устройства
+ * @param {Device} device
+ * @returns {string}
+ */
+function buildAutoAliasBase(device) {
+  // Транслитерируем кириллицу, убираем спецсимволы, переводим в UPPER
   let autoAlias = transliterate(device.name)
     .replace(/[^a-z0-9]/g, '_')
     .replace(/_+/g, '_')
@@ -336,24 +394,47 @@ function autoAssignAlias(device) {
     autoAlias = autoAlias.slice(0, 32);
   }
 
-  // Избегаем конфликтов с уже существующими псевдонимами
-  const uniqueAlias = makeUniqueAlias(autoAlias);
+  return autoAlias;
+}
 
+/**
+ * Подбирает свободное автоматическое имя псевдонима
+ * @param {Device} device
+ * @param {string} [excludeAlias] — текущее имя при переименовании
+ * @returns {string}
+ */
+function buildAutoAliasName(device, excludeAlias = null) {
+  const base = buildAutoAliasBase(device);
+  let candidate = makeUniqueAlias(base, excludeAlias);
+  if (excludeAlias && candidate === excludeAlias) {
+    candidate = makeUniqueAlias(base, null);
+  }
+  return candidate;
+}
+
+/**
+ * Автоматически назначает псевдоним на основе имени устройства
+ * @param {Device} device
+ * @returns {{ success: boolean, message: string }}
+ */
+function autoAssignAlias(device) {
+  const uniqueAlias = buildAutoAliasName(device);
   return assignAlias(device.id, uniqueAlias);
 }
 
 /**
  * Подбирает свободное имя псевдонима, добавляя числовой суффикс
  * @param {string} base
+ * @param {string} [excludeAlias] — имя, которое не считается занятым
  * @returns {string}
  */
-function makeUniqueAlias(base) {
-  if (!isAliasTaken(base)) return base;
+function makeUniqueAlias(base, excludeAlias = null) {
+  if (!isAliasTaken(base, excludeAlias)) return base;
 
   for (let i = 2; i < 1000; i++) {
     const suffix = `_${i}`;
     const candidate = base.slice(0, 32 - suffix.length) + suffix;
-    if (!isAliasTaken(candidate)) return candidate;
+    if (!isAliasTaken(candidate, excludeAlias)) return candidate;
   }
 
   return base.slice(0, 28) + '_X';
@@ -374,18 +455,63 @@ export function removeAlias(deviceId) {
     return { success: false, message: 'У устройства нет псевдонима' };
   }
 
-  switch (device.type) {
-    case 'scanner':
-      return removeScannerAliasDriver(device.alias);
-    case 'printer':
-      return removePrinterAliasDriver(device.alias);
-    case 'storage':
-    case 'serial':
-    case 'usb':
-      return removeGenericAlias(device.alias);
-    default:
-      return { success: false, message: 'Неизвестный тип устройства' };
+  const result = removeAliasForDevice(device, device.alias);
+  if (result.success) invalidateDevicesCache();
+  return result;
+}
+
+/**
+ * Меняет псевдоним устройства на новый (переименование)
+ * @param {string} deviceId
+ * @param {string} aliasName — новое имя или 'auto'
+ * @returns {{ success: boolean, message: string, alias?: string }}
+ */
+export function renameAlias(deviceId, aliasName) {
+  const device = findDeviceById(deviceId);
+  if (!device) {
+    return { success: false, message: 'Устройство не найдено' };
   }
+
+  if (!device.hasAlias) {
+    return assignAlias(deviceId, aliasName);
+  }
+
+  const oldAlias = device.alias;
+  const requested = String(aliasName ?? '').trim();
+  let target;
+
+  if (requested.toLowerCase() === 'auto') {
+    target = buildAutoAliasName(device, oldAlias);
+  } else {
+    target = requested.toUpperCase();
+    if (!/^[A-Z0-9_]{3,32}$/.test(target)) {
+      return { success: false, message: 'Недопустимое имя: только латиница, цифры, подчёркивание (3-32 символа)' };
+    }
+  }
+
+  if (target === oldAlias) {
+    return { success: false, message: `Псевдоним уже называется ${oldAlias}` };
+  }
+
+  if (isAliasTaken(target, oldAlias)) {
+    return { success: false, message: `Псевдоним "${target}" уже используется` };
+  }
+
+  // Сначала создаём новый псевдоним, затем удаляем старый
+  const createResult = createAliasForDevice(device, target);
+  if (!createResult.success) {
+    return { success: false, message: createResult.message || 'Не удалось создать новый псевдоним' };
+  }
+
+  const removeResult = removeAliasForDevice(device, oldAlias);
+  if (!removeResult.success) {
+    // Откат: удаляем только что созданный псевдоним
+    removeAliasForDevice(device, target);
+    return { success: false, message: `Не удалось удалить старый псевдоним: ${removeResult.message}` };
+  }
+
+  invalidateDevicesCache();
+  return { success: true, message: `Псевдоним изменён: ${oldAlias} → ${target}`, alias: target };
 }
 
 /**
@@ -611,7 +737,9 @@ export function removeAliasByName(aliasName, kind) {
     if (!['udev', 'sane', 'pseudonym'].includes(kind)) {
       return { success: false, message: 'Неизвестный тип записи псевдонима' };
     }
-    return removeAliasRecord({ kind, alias: sanitized });
+    const res = removeAliasRecord({ kind, alias: sanitized });
+    if (res.success) invalidateDevicesCache();
+    return res;
   }
 
   let removed = false;
@@ -644,6 +772,7 @@ export function removeAliasByName(aliasName, kind) {
   if (!removed) {
     return { success: false, message: 'Псевдоним не найден' };
   }
+  invalidateDevicesCache();
   return { success: true, message: `Псевдоним "${sanitized}" удалён` };
 }
 
@@ -664,6 +793,8 @@ export function cleanupStaleAliases() {
       errors.push({ ...item, message: res.message });
     }
   }
+
+  if (removed.length > 0) invalidateDevicesCache();
 
   return {
     removed,

@@ -13,6 +13,7 @@
 import { Router } from 'express';
 import {
   assignAlias,
+  renameAlias,
   removeAlias,
   removeAliasByName,
   getStaleAliases,
@@ -102,6 +103,40 @@ router.post('/manual', (req, res) => {
   if (result.success) {
     log('info', 'Manual alias assigned', { deviceId, alias: validated });
     res.json({ success: true, message: result.message, alias: validated });
+  } else {
+    res.status(400).json({ success: false, message: result.message });
+  }
+});
+
+/**
+ * POST /api/alias/rename
+ * Меняет псевдоним устройства на новый (переименование)
+ * Body: { deviceId, aliasName } — aliasName может быть 'auto'
+ */
+router.post('/rename', (req, res) => {
+  const { deviceId, aliasName } = req.body || {};
+
+  if (!deviceId || !aliasName) {
+    return res.status(400).json({
+      success: false,
+      message: 'Необходимы deviceId и aliasName',
+    });
+  }
+
+  const isAuto = String(aliasName).trim().toLowerCase() === 'auto';
+  const validated = isAuto ? 'auto' : sanitizeAlias(aliasName);
+
+  if (!validated) {
+    return res.status(400).json({
+      success: false,
+      message: 'Недопустимое имя: только латиница, цифры, подчёркивание (3-32 символа)',
+    });
+  }
+
+  const result = renameAlias(deviceId, validated);
+  if (result.success) {
+    log('info', 'Alias renamed', { deviceId, alias: validated });
+    res.json({ success: true, message: result.message, alias: result.alias });
   } else {
     res.status(400).json({ success: false, message: result.message });
   }

@@ -53,6 +53,11 @@ const api = {
       method: 'POST',
       body: { deviceId, aliasName },
     }),
+  renameAlias: (deviceId, aliasName) =>
+    request('/alias/rename', {
+      method: 'POST',
+      body: { deviceId, aliasName },
+    }),
   listAliases: () => request('/alias/list'),
   getStaleAliases: () => request('/alias/stale'),
   cleanupStaleAliases: () =>

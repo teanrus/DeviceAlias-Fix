@@ -100,7 +100,13 @@ export function getUsbDevices() {
  */
 export function getUsbDeviceDetails(bus, device) {
   try {
-    const output = execSync(`lsusb -v -s ${bus}:${device} 2>/dev/null`, { encoding: 'utf-8' });
+    // Таймаут обязателен: lsusb -v может зависнуть на проблемном устройстве
+    // и заблокировать Event Loop всего сервера
+    const output = execSync(`lsusb -v -s ${bus}:${device} 2>/dev/null`, {
+      encoding: 'utf-8',
+      timeout: 1500,
+      killSignal: 'SIGKILL',
+    });
     return parseUsbVerbose(output);
   } catch {
     return null;
