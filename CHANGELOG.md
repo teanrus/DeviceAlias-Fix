@@ -14,12 +14,16 @@
   - прочие USB: `SUBSYSTEM=="usb"`.
 - Отображение назначенных псевдонимов для generic-устройств и дедупликация с SANE/CUPS.
 - UI: типы и значки устройств (💾 Накопитель, 🔌 UART/USB, 🔗 USB), стили бейджей.
+- Ярлык в меню приложений (`desktop/devicealias-fix.desktop`), иконки приложения в `/usr/share/icons/hicolor` (PNG 512 и SVG), устанавливаемые DEB-пакетом; обновление кэша ярлыков и иконок в `postinst`.
+- Favicon (SVG/PNG), логотип в шапке веб-интерфейса; иконки размещены в `src/frontend/public/`.
 - Тест `buildUdevRuleContent` для правил block/tty/usb.
 
 ### Изменено
 
 - `udev.js`: вынесена функция `buildUdevRuleContent`, добавлены параметры `subsystem`, `parent`, `matchExtra`, `extraOptions`; перезагрузка правил с триггером подсистем `usb`, `block`, `tty`.
 - `alias-manager.js`: назначение, удаление и очистка устаревших псевдонимов для generic-устройств; разбор `ATTRS` в правилах.
+- `build-deb.sh`: установка ярлыка в меню и иконок приложения в пакет.
+- UI: логотип в шапке, стили `.header-brand` и `.app-logo`.
 - README: таблица поддерживаемых устройств дополнена накопителями, UART и прочими USB.
 
 ## 2.0.2-0 Удаление устаревших псевдонимов

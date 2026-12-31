@@ -68,6 +68,9 @@ mkdir -p \
     "$PACKAGE_ROOT/usr/share/${PACKAGE_NAME}/src/backend" \
     "$PACKAGE_ROOT/usr/share/${PACKAGE_NAME}/node_modules" \
     "$PACKAGE_ROOT/usr/bin" \
+    "$PACKAGE_ROOT/usr/share/applications" \
+    "$PACKAGE_ROOT/usr/share/icons/hicolor/512x512/apps" \
+    "$PACKAGE_ROOT/usr/share/icons/hicolor/scalable/apps" \
     "$PACKAGE_ROOT/etc/default" \
     "$PACKAGE_ROOT/etc/${PACKAGE_NAME}/profiles" \
     "$PACKAGE_ROOT/etc/udev/rules.d" \
@@ -97,6 +100,23 @@ fi
 # Копирование udev-правил
 if [ -d "$PROJECT_DIR/udev-rules" ]; then
     cp -a "$PROJECT_DIR/udev-rules/." "$PACKAGE_ROOT/etc/udev/rules.d/"
+fi
+
+# Ярлык в меню и иконки приложения
+if [ -f "$PROJECT_DIR/desktop/${PACKAGE_NAME}.desktop" ]; then
+    cp "$PROJECT_DIR/desktop/${PACKAGE_NAME}.desktop" \
+        "$PACKAGE_ROOT/usr/share/applications/${PACKAGE_NAME}.desktop"
+    chmod 644 "$PACKAGE_ROOT/usr/share/applications/${PACKAGE_NAME}.desktop"
+fi
+if [ -f "$PROJECT_DIR/assets/devicealias-fix-icon.png" ]; then
+    cp "$PROJECT_DIR/assets/devicealias-fix-icon.png" \
+        "$PACKAGE_ROOT/usr/share/icons/hicolor/512x512/apps/${PACKAGE_NAME}.png"
+    chmod 644 "$PACKAGE_ROOT/usr/share/icons/hicolor/512x512/apps/${PACKAGE_NAME}.png"
+fi
+if [ -f "$PROJECT_DIR/assets/devicealias-fix-icon.svg" ]; then
+    cp "$PROJECT_DIR/assets/devicealias-fix-icon.svg" \
+        "$PACKAGE_ROOT/usr/share/icons/hicolor/scalable/apps/${PACKAGE_NAME}.svg"
+    chmod 644 "$PACKAGE_ROOT/usr/share/icons/hicolor/scalable/apps/${PACKAGE_NAME}.svg"
 fi
 
 # Скрипт запуска
@@ -152,6 +172,10 @@ fi
 
 # Перезагружаем правила udev
 udevadm control --reload-rules 2>/dev/null || true
+
+# Обновляем кэш ярлыков и иконок (если утилиты установлены)
+update-desktop-database -q /usr/share/applications 2>/dev/null || true
+gtk-update-icon-cache -q /usr/share/icons/hicolor 2>/dev/null || true
 
 echo "DeviceAlias-Fix установлен успешно."
 echo "Запустите: sudo systemctl start devicealias-fix"

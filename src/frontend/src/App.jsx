@@ -45,11 +45,18 @@ function App() {
   return (
     <div className="app">
       <header className="app-header">
-        <div className="header-content">
-          <h1>DeviceAlias-Fix</h1>
-          <p className="header-subtitle">
-            Назначение постоянных псевдонимов USB-устройствам
-          </p>
+        <div className="header-content header-brand">
+          <img
+            src="/devicealias-fix-icon.svg"
+            alt="DeviceAlias-Fix"
+            className="app-logo"
+          />
+          <div>
+            <h1>DeviceAlias-Fix</h1>
+            <p className="header-subtitle">
+              Назначение постоянных псевдонимов USB-устройствам
+            </p>
+          </div>
         </div>
         <button
           className="btn btn-primary btn-sm"
