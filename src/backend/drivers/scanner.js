@@ -52,11 +52,21 @@ function getBusDevice(devicePath) {
   return { bus: match[1], device: match[2] };
 }
 
+const SCANNERS_CACHE_TTL = 10000;
+let scannersCache = null;
+let scannersCacheTime = 0;
+
 /**
  * Получает список всех доступных сканеров
+ * @param {{ force?: boolean }} [options]
  * @returns {ScannerDevice[]}
  */
-export function getScanners() {
+export function getScanners(options = {}) {
+  const force = Boolean(options && options.force);
+  if (!force && scannersCache && (Date.now() - scannersCacheTime) < SCANNERS_CACHE_TTL) {
+    return scannersCache;
+  }
+
   try {
     const output = execSync('scanimage -L 2>/dev/null', {
       encoding: 'utf-8',
@@ -106,10 +116,22 @@ export function getScanners() {
       }
     }
 
+    scannersCache = scanners;
+    scannersCacheTime = Date.now();
     log('debug', `Found ${scanners.length} scanners`, { count: scanners.length });
     return scanners;
   } catch (err) {
-    error('Failed to list scanners', { error: err.message });
+    const isTimeout = err.signal === 'SIGKILL'
+      || err.code === 'ETIMEDOUT'
+      || /ETIMEDOUT|timed out/i.test(err.message || '');
+    if (isTimeout) {
+      // scanimage при отсутствии сканеров может долго перебирать бэкенды
+      log('debug', 'scanimage -L timed out', { timeoutMs: 2000 });
+    } else {
+      error('Failed to list scanners', { error: err.message });
+    }
+    scannersCache = [];
+    scannersCacheTime = Date.now();
     return [];
   }
 }

@@ -144,7 +144,7 @@ export function getAllDevices(options = {}) {
   };
 
   // Сканеры
-  const scanners = getScanners();
+  const scanners = getScanners({ force });
   for (const scanner of scanners) {
     const usbKey = getUsbKeyFromSanePath(scanner.devicePath);
     if (usbKey) seenUsbKeys.add(usbKey);

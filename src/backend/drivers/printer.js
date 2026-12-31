@@ -7,7 +7,7 @@
 import { execSync } from 'child_process';
 import { existsSync, readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
-import { log, error, success } from '../utils/logger.js';
+import { log, success } from '../utils/logger.js';
 import { createUdevRule, removeUdevRule, hasUdevRule, sanitizeAlias } from './udev.js';
 import { getPrinterUsbIdentity } from './usb.js';
 
@@ -91,7 +91,8 @@ export function getPrinters() {
     log('debug', `Found ${printers.length} printers`, { count: printers.length });
     return printers;
   } catch (err) {
-    error('Failed to list printers', { error: err.message });
+    // CUPS — необязательная зависимость: без него принтеров просто нет
+    log('debug', 'CUPS printer discovery failed', { error: err.message });
     return [];
   }
 }

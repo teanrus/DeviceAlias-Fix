@@ -202,16 +202,17 @@ body {
 
 /* Device cards */
 .device-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
-  gap: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
 .device-card {
+  width: 100%;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
-  padding: 20px;
+  padding: 16px 20px;
   transition: box-shadow 0.2s;
 }
 
@@ -222,36 +223,45 @@ body {
 .device-card-header {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
-  margin-bottom: 12px;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
 }
 
 .device-name {
   font-size: 1rem;
   font-weight: 600;
   flex: 1;
+  min-width: 200px;
+  word-break: break-word;
 }
 
 .device-info {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-bottom: 16px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 6px 24px;
+  margin-bottom: 12px;
 }
 
 .device-info-row {
   display: flex;
   justify-content: space-between;
+  gap: 12px;
   font-size: 0.85rem;
+  min-width: 0;
 }
 
 .device-info-label {
   color: var(--color-text-secondary);
+  flex-shrink: 0;
 }
 
 .device-info-value {
   font-weight: 500;
   font-family: 'Courier New', monospace;
+  word-break: break-all;
+  text-align: right;
 }
 
 .device-actions {
