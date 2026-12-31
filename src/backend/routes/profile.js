@@ -96,11 +96,17 @@ router.get('/:id', (req, res) => {
 router.post('/', (req, res) => {
   try {
     const profiles = loadProfiles();
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const devices = Array.isArray(body.devices) ? body.devices : [];
+
+    const now = new Date().toISOString();
     const newProfile = {
+      name: typeof body.name === 'string' ? body.name : '',
+      description: typeof body.description === 'string' ? body.description : '',
+      devices,
       id: `profile_${Date.now()}`,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      ...req.body,
+      createdAt: now,
+      updatedAt: now,
     };
 
     profiles.push(newProfile);
@@ -126,9 +132,13 @@ router.put('/:id', (req, res) => {
       return res.status(404).json({ success: false, message: 'Профиль не найден' });
     }
 
+    const body = req.body && typeof req.body === 'object' ? { ...req.body } : {};
+    delete body.id;
+    delete body.createdAt;
+
     profiles[index] = {
       ...profiles[index],
-      ...req.body,
+      ...body,
       updatedAt: new Date().toISOString(),
     };
 

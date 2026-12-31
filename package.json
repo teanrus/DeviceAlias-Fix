@@ -1,7 +1,7 @@
 {
   "name": "devicealias-fix",
-  "version": "1.12.4",
-  "packageRelease": 6,
+  "version": "2.0.1",
+  "packageRelease": 0,
   "description": "Универсальный инструмент назначения постоянных псевдонимов USB-устройствам (сканеры и принтеры) для Astra Linux",
   "main": "src/backend/server.js",
   "type": "module",
@@ -11,7 +11,8 @@
     "dev:backend": "node --watch src/backend/server.js",
     "dev:frontend": "vite --config src/frontend/vite.config.js",
     "build:frontend": "cd src/frontend && npx vite build",
-    "lint": "eslint src/"
+    "lint": "eslint \"src/**/*.js\"",
+    "test": "node --test tests/*.test.js"
   },
   "keywords": [
     "device-alias",

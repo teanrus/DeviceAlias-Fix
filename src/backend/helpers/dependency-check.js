@@ -6,7 +6,6 @@
  */
 
 import { execSync } from 'child_process';
-import { log, error } from '../utils/logger.js';
 
 /**
  * @typedef {Object} DependencyStatus
@@ -14,6 +13,7 @@ import { log, error } from '../utils/logger.js';
  * @property {boolean} installed — Установлена
  * @property {string} [version] — Версия
  * @property {string} [message] — Сообщение о статусе
+ * @property {boolean} critical — Критическая ли зависимость
  */
 
 /**
@@ -111,7 +111,7 @@ export function checkDependencies() {
     const result = checkPackage(dep.name);
     let installed = result.installed;
     let version = result.version;
-    
+
     // Если не найден основной, пробуем альтернативу
     if (!installed && dep.alternative) {
       const altResult = checkPackage(dep.alternative);
@@ -120,11 +120,12 @@ export function checkDependencies() {
         version = altResult.version;
       }
     }
-    
+
     dependencies.push({
       name: dep.name,
       installed,
       version,
+      critical: dep.critical,
       message: installed ? 'OK' : (dep.critical ? 'Критическая зависимость' : 'Рекомендуется'),
     });
   }
@@ -132,7 +133,7 @@ export function checkDependencies() {
   for (const dep of printerDeps) {
     let installed = false;
     let version = undefined;
-    
+
     if (dep.isCommand) {
       installed = commandExists(dep.name);
     } else {
@@ -140,11 +141,12 @@ export function checkDependencies() {
       installed = result.installed;
       version = result.version;
     }
-    
+
     dependencies.push({
       name: dep.name,
       installed,
       version,
+      critical: dep.critical,
       message: installed ? 'OK' : 'Для работы с принтерами',
     });
   }
@@ -155,6 +157,7 @@ export function checkDependencies() {
     dependencies.push({
       name: dep.name,
       installed: exists,
+      critical: dep.critical,
       message: exists ? 'OK' : (dep.critical ? 'Критическая утилита' : 'Дополнительная'),
     });
   }

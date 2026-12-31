@@ -5,16 +5,11 @@
  */
 
 import { execSync } from 'child_process';
-import {
-  mkdirSync,
-  writeFileSync,
-  existsSync,
-  unlinkSync,
-  readdirSync,
-  readFileSync,
-} from 'fs';
+import { existsSync, readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
-import { log, error, warn, success } from '../utils/logger.js';
+import { log, error, success } from '../utils/logger.js';
+import { createUdevRule, removeUdevRule, hasUdevRule, sanitizeAlias } from './udev.js';
+import { getPrinterUsbIdentity } from './usb.js';
 
 const UDEV_RULES_DIR = '/etc/udev/rules.d';
 const PRINTER_ALIAS_PREFIX = '10-da-';
@@ -81,9 +76,16 @@ export function getPrinters() {
 
     if (currentPrinter) printers.push(currentPrinter);
 
-    // Проверяем наличие псевдонимов
+    // Проверяем наличие псевдонимов и определяем USB-идентификаторы
     for (const printer of printers) {
-      printer.alias = findPrinterAlias(printer.devicePath);
+      if (printer.uri) {
+        printer.usbIdentity = getPrinterUsbIdentity(printer.uri);
+        if (printer.usbIdentity) {
+          printer.vid = printer.usbIdentity.vid;
+          printer.pid = printer.usbIdentity.pid;
+        }
+      }
+      printer.alias = findPrinterAlias(printer);
     }
 
     log('debug', `Found ${printers.length} printers`, { count: printers.length });
@@ -95,13 +97,32 @@ export function getPrinters() {
 }
 
 /**
- * Ищет псевдоним для принтера
- * @param {string} devicePath
+ * Извлекает идентификаторы устройства из содержимого udev-правила
+ * @param {string} content
+ * @returns {{ vid?: string, pid?: string, serial?: string }}
+ */
+function parseRuleIdentity(content) {
+  const vidMatch = content.match(/ATTR\{idVendor\}=="([0-9a-fA-F]{4})"/);
+  const pidMatch = content.match(/ATTR\{idProduct\}=="([0-9a-fA-F]{4})"/);
+  const serialMatch = content.match(/ATTR\{serial\}=="((?:\\.|[^"])*)"/);
+
+  return {
+    vid: vidMatch ? vidMatch[1].toLowerCase() : undefined,
+    pid: pidMatch ? pidMatch[1].toLowerCase() : undefined,
+    serial: serialMatch ? serialMatch[1].replace(/\\(.)/g, '$1') : undefined,
+  };
+}
+
+/**
+ * Ищет псевдоним для принтера по его USB-идентификаторам
+ * @param {PrinterDevice} printer
  * @returns {string | undefined}
  */
-function findPrinterAlias(devicePath) {
+function findPrinterAlias(printer) {
   try {
     if (!existsSync(UDEV_RULES_DIR)) return undefined;
+    const identity = printer.usbIdentity || (printer.uri ? getPrinterUsbIdentity(printer.uri) : null);
+    if (!identity || !identity.vid || !identity.pid) return undefined;
 
     const files = readdirSync(UDEV_RULES_DIR).filter(
       f => f.startsWith(PRINTER_ALIAS_PREFIX) && f.endsWith('.rules')
@@ -110,11 +131,18 @@ function findPrinterAlias(devicePath) {
     for (const file of files) {
       try {
         const content = readFileSync(join(UDEV_RULES_DIR, file), 'utf-8');
-        // Проверяем, содержит ли правило путь устройства
-        if (content.includes(devicePath)) {
-          const alias = file.replace(PRINTER_ALIAS_PREFIX, '').replace('.rules', '');
-          return alias;
+        if (!content.includes('printer/')) continue;
+
+        const rule = parseRuleIdentity(content);
+        if (rule.vid !== identity.vid || rule.pid !== identity.pid) continue;
+
+        // Если правило привязано к serial, требуем совпадения serial
+        if (rule.serial) {
+          if (!identity.serial || rule.serial !== identity.serial) continue;
         }
+
+        const alias = file.replace(PRINTER_ALIAS_PREFIX, '').replace('.rules', '');
+        return alias;
       } catch {
         // Skip
       }
@@ -128,7 +156,7 @@ function findPrinterAlias(devicePath) {
 
 /**
  * Создаёт udev-правило для принтера
- * @param {string} devicePath — Путь устройства (из device URI)
+ * @param {string} devicePath — Device URI принтера (например, 'usb://Canon/DR-M160?serial=...')
  * @param {string} aliasName — Имя псевдонима
  * @returns {{ success: boolean, message: string }}
  */
@@ -138,51 +166,26 @@ export function createPrinterAlias(devicePath, aliasName) {
     return { success: false, message: 'Недопустимое имя псевдонима' };
   }
 
-  const ruleFile = `${PRINTER_ALIAS_PREFIX}${sanitized}.rules`;
-  const rulePath = join(UDEV_RULES_DIR, ruleFile);
+  const identity = getPrinterUsbIdentity(devicePath);
+  if (!identity || !identity.vid || !identity.pid) {
+    return { success: false, message: 'Не удалось определить VID/PID устройства по URI принтера' };
+  }
 
-  try {
-    // Извлекаем VID/PID из devicePath (формат: Canon/DR-M160?serial=XXX&vendor=0xAAAA&product=0xBBBB)
-    const vidMatch = devicePath.match(/vendor=0x([0-9a-fA-F]+)/);
-    const pidMatch = devicePath.match(/product=0x([0-9a-fA-F]+)/);
-    const serialMatch = devicePath.match(/serial=([^&]+)/);
+  const result = createUdevRule({
+    alias: sanitized,
+    vid: identity.vid,
+    pid: identity.pid,
+    serial: identity.serial,
+    symlink: `printer/${sanitized}`,
+    deviceType: 'printer',
+  });
 
-    if (!vidMatch || !pidMatch) {
-      return { success: false, message: 'Не удалось извлечь VID/PID из URI устройства' };
-    }
-
-    // Создаём udev-правило
-    let rule = `# DeviceAlias-Fix: ${sanitized}\n`;
-    rule += `# Auto-generated rule for printer ${sanitized}\n`;
-    rule += `SUBSYSTEM=="usb", ATTR{idVendor}=="${vidMatch[1]}", ATTR{idProduct}=="${pidMatch[1]}",`;
-
-    if (serialMatch) {
-      rule += ` ATTR{serial}=="${serialMatch[1]}",`;
-    }
-
-    rule += ` SYML+="printer/${sanitized}"\n`;
-
-    // Создаём директорию если нет
-    if (!existsSync(UDEV_RULES_DIR)) {
-      mkdirSync(UDEV_RULES_DIR, { recursive: true, mode: 0o755 });
-    }
-
-    writeFileSync(rulePath, rule, 'utf-8');
-
-    // Перезагружаем правила udev
-    try {
-      execSync('udevadm control --reload-rules 2>/dev/null', { stdio: 'pipe' });
-      execSync('udevadm trigger --subsystem-match=usb --action=add 2>/dev/null', { stdio: 'pipe' });
-    } catch (e) {
-      warn('Could not reload/trigger udev rules', { error: e.message });
-    }
-
+  if (result.success) {
     success(`Printer alias created: ${sanitized}`, { devicePath, alias: sanitized });
     return { success: true, message: `Псевдоним "${sanitized}" создан` };
-  } catch (err) {
-    error('Failed to create printer alias', { error: err.message });
-    return { success: false, message: `Ошибка: ${err.message}` };
   }
+
+  return { success: false, message: result.message };
 }
 
 /**
@@ -196,26 +199,13 @@ export function removePrinterAlias(aliasName) {
     return { success: false, message: 'Недопустимое имя псевдонима' };
   }
 
-  const ruleFile = `${PRINTER_ALIAS_PREFIX}${sanitized}.rules`;
-  const rulePath = join(UDEV_RULES_DIR, ruleFile);
-
-  try {
-    if (existsSync(rulePath)) {
-      unlinkSync(rulePath);
-    }
-
-    try {
-      execSync('udevadm control --reload-rules 2>/dev/null', { stdio: 'pipe' });
-    } catch {
-      // Ignore
-    }
-
-    success(`Printer alias removed: ${sanitized}`);
-    return { success: true, message: `Псевдоним "${sanitized}" удалён` };
-  } catch (err) {
-    error('Failed to remove printer alias', { error: err.message });
-    return { success: false, message: `Ошибка: ${err.message}` };
+  const result = removeUdevRule(sanitized);
+  if (!result.success) {
+    return result;
   }
+
+  success(`Printer alias removed: ${sanitized}`);
+  return { success: true, message: `Псевдоним "${sanitized}" удалён` };
 }
 
 /**
@@ -224,26 +214,10 @@ export function removePrinterAlias(aliasName) {
  * @returns {boolean}
  */
 export function hasPrinterAlias(aliasName) {
-  const sanitized = sanitizeAlias(aliasName);
-  if (!sanitized) return false;
-
-  const rulePath = join(UDEV_RULES_DIR, `${PRINTER_ALIAS_PREFIX}${sanitized}.rules`);
-  return existsSync(rulePath);
+  return hasUdevRule(aliasName);
 }
 
-/**
- * Валидирует имя псевдонима
- * @param {string} name
- * @returns {string | null}
- */
-export function sanitizeAlias(name) {
-  if (!name || typeof name !== 'string') return null;
-  const sanitized = name.trim().toUpperCase();
-  if (/^[A-Z0-9_]{3,32}$/.test(sanitized)) {
-    return sanitized;
-  }
-  return null;
-}
+export { sanitizeAlias };
 
 /**
  * Проверяет, работает ли CUPS

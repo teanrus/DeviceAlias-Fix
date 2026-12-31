@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff9f1"/>
+      <stop offset="0.4" stop-color="#ffe9d3"/>
+      <stop offset="0.75" stop-color="#fbd9bd"/>
+      <stop offset="1" stop-color="#f4c8b0"/>
+    </linearGradient>
+    <radialGradient id="cool" cx="0.86" cy="0.88" r="0.62">
+      <stop offset="0" stop-color="#bfdcf0" stop-opacity="0.55"/>
+      <stop offset="0.55" stop-color="#d5e8f6" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#e6f1fa" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="warm" cx="0.14" cy="0.12" r="0.6">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.8"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="tagCream" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.55" stop-color="#fff4e6"/>
+      <stop offset="1" stop-color="#ffdfc2"/>
+    </linearGradient>
+    <linearGradient id="tagBlue" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f3fafd"/>
+      <stop offset="0.5" stop-color="#d8ecf6"/>
+      <stop offset="1" stop-color="#b9d9ec"/>
+    </linearGradient>
+    <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f7c79b"/>
+      <stop offset="0.55" stop-color="#e9a273"/>
+      <stop offset="1" stop-color="#d88960"/>
+    </linearGradient>
+    <linearGradient id="usbGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8d6a4c"/>
+      <stop offset="1" stop-color="#6a4c35"/>
+    </linearGradient>
+    <filter id="tileShadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#a8724d" flood-opacity="0.32"/>
+    </filter>
+    <filter id="tagShadow" x="-40%" y="-40%" width="180%" height="180%">
+      <feDropShadow dx="4" dy="10" stdDeviation="10" flood-color="#b07a55" flood-opacity="0.30"/>
+    </filter>
+  </defs>
+
+  <!-- плитка -->
+  <g filter="url(#tileShadow)">
+    <rect x="26" y="24" width="460" height="460" rx="112" fill="url(#tile)"/>
+    <rect x="26" y="24" width="460" height="460" rx="112" fill="url(#cool)"/>
+    <rect x="26" y="24" width="460" height="460" rx="112" fill="url(#warm)"/>
+    <rect x="31" y="29" width="450" height="450" rx="107" fill="none" stroke="#ffffff" stroke-opacity="0.75" stroke-width="4"/>
+  </g>
+
+  <!-- задняя голубая бирка -->
+  <g transform="rotate(13 330 320)" filter="url(#tagShadow)">
+    <rect x="272" y="212" width="118" height="176" rx="32" fill="url(#tagBlue)" stroke="#ffffff" stroke-opacity="0.9" stroke-width="4"/>
+    <rect x="288" y="248" width="10" height="90" rx="5" fill="#ffffff" fill-opacity="0.5"/>
+  </g>
+
+  <!-- кольцо -->
+  <circle cx="256" cy="138" r="27" fill="none" stroke="url(#ringGrad)" stroke-width="15"/>
+  <circle cx="247" cy="128" r="5" fill="#ffffff" fill-opacity="0.65"/>
+
+  <!-- шнурок -->
+  <path d="M 256 158 Q 240 182 212 206" fill="none" stroke="url(#ringGrad)" stroke-width="9" stroke-linecap="round"/>
+
+  <!-- передняя бирка -->
+  <g transform="rotate(-14 232 306)" filter="url(#tagShadow)">
+    <rect x="130" y="172" width="204" height="264" rx="48" fill="url(#tagCream)" stroke="#ffffff" stroke-width="5"/>
+    <!-- отверстие -->
+    <circle cx="232" cy="208" r="13" fill="#f8dcc2" stroke="#eec3a2" stroke-width="3"/>
+    <!-- блик -->
+    <rect x="150" y="246" width="12" height="120" rx="6" fill="#ffffff" fill-opacity="0.55"/>
+    <!-- USB-символ -->
+    <g transform="translate(236 326)">
+      <rect x="-5.5" y="-34" width="11" height="88" rx="5.5" fill="url(#usbGrad)"/>
+      <path d="M0 -58 L-17 -30 H17 Z" fill="url(#usbGrad)" stroke="url(#usbGrad)" stroke-width="6" stroke-linejoin="round"/>
+      <circle cx="0" cy="54" r="13" fill="url(#usbGrad)"/>
+      <path d="M 0 12 L -30 -8" fill="none" stroke="url(#usbGrad)" stroke-width="11" stroke-linecap="round"/>
+      <circle cx="-34" cy="-11" r="11" fill="url(#usbGrad)"/>
+      <path d="M 0 22 L 32 1" fill="none" stroke="url(#usbGrad)" stroke-width="11" stroke-linecap="round"/>
+      <rect x="27" y="-14" width="22" height="22" rx="5" fill="url(#usbGrad)"/>
+    </g>
+  </g>
+</svg>

@@ -5,7 +5,7 @@
  * Используется для выбора правильного пакетного менеджера и путей.
  */
 
-const { execSync } = await import('child_process');
+import { readFileSync } from 'fs';
 
 /**
  * @typedef {'unknown' | 'astra' | 'redos' | 'rosa' | 'debian' | 'ubuntu' | 'other-rpm' | 'other-deb'} DistroType
@@ -27,7 +27,7 @@ const { execSync } = await import('child_process');
 export function detectDistro() {
   try {
     // Проверяем /etc/os-release (стандартный способ)
-    const osRelease = execSync('cat /etc/os-release 2>/dev/null', { encoding: 'utf-8' }) || '';
+    const osRelease = readFileSync('/etc/os-release', 'utf-8') || '';
     const lines = osRelease.split('\n');
 
     /** @type {Record<string, string>} */
@@ -66,9 +66,6 @@ export function detectDistro() {
     } else if (id === 'centos' || id === 'rhel' || id === 'fedora' || id === 'rocky' || id === 'almalinux') {
       type = 'other-rpm';
       packageType = 'rpm';
-    } else if (idLike.includes('debian')) {
-      type = 'other-deb';
-      packageType = 'deb';
     } else if (idLike.includes('rpm') || idLike.includes('fedora')) {
       type = 'other-rpm';
       packageType = 'rpm';

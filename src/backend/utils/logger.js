@@ -5,11 +5,12 @@
  * Логи хранятся в /var/log/devicealias-fix/
  */
 
-import { mkdirSync, appendFileSync, existsSync, readFileSync } from 'fs';
+import { mkdirSync, appendFileSync, existsSync, readFileSync, statSync, renameSync } from 'fs';
 import { join } from 'path';
 
 const LOG_DIR = '/var/log/devicealias-fix';
 const LOG_FILE = join(LOG_DIR, 'devicealias-fix.log');
+const LOG_MAX_BYTES = 5 * 1024 * 1024; // 5 МиБ
 
 // Создаём директорию для логов при первом импорте
 if (!existsSync(LOG_DIR)) {
@@ -30,6 +31,21 @@ if (!existsSync(LOG_DIR)) {
  */
 function timestamp() {
   return new Date().toISOString();
+}
+
+/**
+ * Ротация файла лога при превышении лимита
+ */
+function rotateLogIfNeeded() {
+  try {
+    if (!existsSync(LOG_FILE)) return;
+    const { size } = statSync(LOG_FILE);
+    if (size >= LOG_MAX_BYTES) {
+      renameSync(LOG_FILE, `${LOG_FILE}.1`);
+    }
+  } catch {
+    // Игнорируем ошибки ротации
+  }
 }
 
 /**
@@ -68,6 +84,7 @@ export function log(level, message, meta = {}) {
   // В файл (если директория доступна)
   try {
     if (existsSync(LOG_DIR)) {
+      rotateLogIfNeeded();
       appendFileSync(LOG_FILE, line, 'utf-8');
     }
   } catch {

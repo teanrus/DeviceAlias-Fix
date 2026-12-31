@@ -5,12 +5,26 @@
  * Определяет тип устройства и делегирует соответствующему драйверу.
  */
 
-import { getScanners } from '../drivers/scanner.js';
-import { getPrinters } from '../drivers/printer.js';
-import { getUsbDevices, getUsbDeviceDetails, isUsbScanner, isUsbPrinter } from '../drivers/usb.js';
-import { createScannerAlias, removeScannerAlias as removeScannerAliasDriver } from '../drivers/scanner.js';
-import { createPrinterAlias, removePrinterAlias as removePrinterAliasDriver } from '../drivers/printer.js';
-import { log, error } from '../utils/logger.js';
+import {
+  getScanners,
+  createScannerAlias,
+  removeScannerAlias as removeScannerAliasDriver,
+  hasScannerAlias,
+} from '../drivers/scanner.js';
+import {
+  getPrinters,
+  createPrinterAlias,
+  removePrinterAlias as removePrinterAliasDriver,
+  hasPrinterAlias,
+} from '../drivers/printer.js';
+import {
+  getUsbDevices,
+  getUsbDeviceDetails,
+  isUsbScanner,
+  isUsbPrinter,
+  getPrinterUsbIdentity,
+} from '../drivers/usb.js';
+import { getUdevRules } from '../drivers/udev.js';
 
 /**
  * @typedef {'scanner' | 'printer' | 'generic'} DeviceType
@@ -29,6 +43,38 @@ import { log, error } from '../utils/logger.js';
  * @property {boolean} hasAlias — Есть ли псевдоним
  */
 
+// Транслитерация кириллицы для автогенерации имён
+const TRANSLIT = {
+  а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z',
+  и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r',
+  с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'c', ч: 'ch', ш: 'sh', щ: 'sch',
+  ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya',
+};
+
+/**
+ * Транслитерирует кириллицу в латиницу
+ * @param {string} value
+ * @returns {string}
+ */
+export function transliterate(value) {
+  return String(value || '')
+    .toLowerCase()
+    .split('')
+    .map(ch => (Object.prototype.hasOwnProperty.call(TRANSLIT, ch) ? TRANSLIT[ch] : ch))
+    .join('');
+}
+
+/**
+ * Извлекает ключ USB bus:device из пути SANE-устройства
+ * @param {string} devicePath
+ * @returns {string | null}
+ */
+function getUsbKeyFromSanePath(devicePath) {
+  const match = String(devicePath || '').match(/libusb:(\d+):(\d+)/);
+  if (!match) return null;
+  return `${match[1].padStart(3, '0')}:${match[2].padStart(3, '0')}`;
+}
+
 /**
  * Получает полный список всех устройств (сканеры + принтеры)
  * @returns {Device[]}
@@ -37,9 +83,15 @@ export function getAllDevices() {
   const devices = [];
   let idCounter = 1;
 
+  const seenUsbKeys = new Set();
+  const seenPrinterIdentities = new Set();
+
   // Сканеры
   const scanners = getScanners();
   for (const scanner of scanners) {
+    const usbKey = getUsbKeyFromSanePath(scanner.devicePath);
+    if (usbKey) seenUsbKeys.add(usbKey);
+
     devices.push({
       id: `scanner-${idCounter++}`,
       type: 'scanner',
@@ -54,6 +106,14 @@ export function getAllDevices() {
   // Принтеры
   const printers = getPrinters();
   for (const printer of printers) {
+    const identity = printer.usbIdentity || (printer.uri ? getPrinterUsbIdentity(printer.uri) : null);
+    if (identity) {
+      seenPrinterIdentities.add(
+        `${identity.vid}:${identity.pid}:${identity.serial || ''}`
+      );
+      seenPrinterIdentities.add(`${identity.vid}:${identity.pid}:`);
+    }
+
     devices.push({
       id: `printer-${idCounter++}`,
       type: 'printer',
@@ -61,22 +121,32 @@ export function getAllDevices() {
       uri: printer.uri,
       devicePath: printer.devicePath,
       alias: printer.alias,
+      vid: printer.vid,
+      pid: printer.pid,
       hasAlias: !!printer.alias,
     });
   }
 
-  // USB-устройства без алиаса
+  // USB-устройства, которые не представлены в SANE/CUPS
   const usbDevices = getUsbDevices();
   for (const usb of usbDevices) {
+    const usbKey = `${String(usb.bus).padStart(3, '0')}:${String(usb.device).padStart(3, '0')}`;
+    if (seenUsbKeys.has(usbKey)) continue;
+
     const details = getUsbDeviceDetails(usb.bus, usb.device);
     const isScanner = isUsbScanner(usb, details);
     const isPrinter = isUsbPrinter(usb, details);
 
     if (!isScanner && !isPrinter) continue;
 
-    // Проверяем, есть ли уже в списке
-    const exists = devices.some(d => d.devicePath === usb.device);
-    if (exists) continue;
+    if (isPrinter) {
+      const serialKey = `${usb.vid}:${usb.pid}:${details?.serial || ''}`;
+      const broadKey = `${usb.vid}:${usb.pid}:`;
+      if (seenPrinterIdentities.has(serialKey) || seenPrinterIdentities.has(broadKey)) {
+        continue;
+      }
+      seenPrinterIdentities.add(serialKey);
+    }
 
     devices.push({
       id: `usb-${idCounter++}`,
@@ -95,9 +165,19 @@ export function getAllDevices() {
 }
 
 /**
+ * Проверяет, занято ли имя псевдонима
+ * @param {string} aliasName
+ * @returns {boolean}
+ */
+function isAliasTaken(aliasName) {
+  if (hasScannerAlias(aliasName) || hasPrinterAlias(aliasName)) return true;
+  return getUdevRules().some(rule => rule.name === `10-da-${aliasName}`);
+}
+
+/**
  * Назначает псевдоним устройству
  * @param {string} deviceId — ID устройства
- * @param {string} aliasName — Имя псевдонима
+ * @param {string} aliasName — Имя псевдонима (или 'auto')
  * @returns {{ success: boolean, message: string }}
  */
 export function assignAlias(deviceId, aliasName) {
@@ -110,15 +190,21 @@ export function assignAlias(deviceId, aliasName) {
     return { success: false, message: `Устройство уже имеет псевдоним: ${device.alias}` };
   }
 
-  if (aliasName === 'auto') {
+  const requested = String(aliasName ?? '').trim();
+  if (requested.toLowerCase() === 'auto') {
     return autoAssignAlias(device);
+  }
+
+  const normalized = requested.toUpperCase();
+  if (!/^[A-Z0-9_]{3,32}$/.test(normalized)) {
+    return { success: false, message: 'Недопустимое имя: только латиница, цифры, подчёркивание (3-32 символа)' };
   }
 
   switch (device.type) {
     case 'scanner':
-      return createScannerAlias(device.uri, aliasName);
+      return createScannerAlias(device.uri, normalized);
     case 'printer':
-      return createPrinterAlias(device.devicePath, aliasName);
+      return createPrinterAlias(device.uri || device.devicePath, normalized);
     default:
       return { success: false, message: 'Неизвестный тип устройства' };
   }
@@ -130,24 +216,52 @@ export function assignAlias(deviceId, aliasName) {
  * @returns {{ success: boolean, message: string }}
  */
 function autoAssignAlias(device) {
-  // Генерируем псевдоним из имени: убираем пробелы, спецсимволы, переводим в UPPER
-  let autoAlias = device.name
-    .replace(/[^a-zA-Z0-9а-яА-ЯёЁ]/g, '_')
+  // Генерируем псевдоним из имени: транслитерируем кириллицу,
+  // убираем спецсимволы, переводим в UPPER
+  let autoAlias = transliterate(device.name)
+    .replace(/[^a-z0-9]/g, '_')
     .replace(/_+/g, '_')
     .replace(/^_|_$/g, '')
     .toUpperCase();
 
   // Если имя слишком длинное, обрезаем
   if (autoAlias.length > 32) {
+    autoAlias = autoAlias.slice(0, 32).replace(/_+$/g, '');
+  }
+
+  // Если имя слишком короткое или пустое — используем VID/PID или тип
+  if (autoAlias.length < 3) {
+    const suffix = device.vid && device.pid
+      ? `${device.vid}_${device.pid}`
+      : device.type.toUpperCase();
+    autoAlias = `DEV_${suffix}`;
+  }
+
+  if (autoAlias.length > 32) {
     autoAlias = autoAlias.slice(0, 32);
   }
 
-  // Если имя слишком короткое, добавляем префикс
-  if (autoAlias.length < 3) {
-    autoAlias = `DEV_${autoAlias}`;
+  // Избегаем конфликтов с уже существующими псевдонимами
+  const uniqueAlias = makeUniqueAlias(autoAlias);
+
+  return assignAlias(device.id, uniqueAlias);
+}
+
+/**
+ * Подбирает свободное имя псевдонима, добавляя числовой суффикс
+ * @param {string} base
+ * @returns {string}
+ */
+function makeUniqueAlias(base) {
+  if (!isAliasTaken(base)) return base;
+
+  for (let i = 2; i < 1000; i++) {
+    const suffix = `_${i}`;
+    const candidate = base.slice(0, 32 - suffix.length) + suffix;
+    if (!isAliasTaken(candidate)) return candidate;
   }
 
-  return assignAlias(device.id, autoAlias);
+  return base.slice(0, 28) + '_X';
 }
 
 /**

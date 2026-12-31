@@ -8,7 +8,7 @@
 import express from 'express';
 import cors from 'cors';
 import rateLimit from 'express-rate-limit';
-import { join } from 'path';
+import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { mkdirSync, existsSync, readFileSync } from 'fs';
 
@@ -21,38 +21,52 @@ import logsRouter from './routes/logs.js';
 
 // Утилиты
 import { detectDistro } from './utils/distro.js';
-import { log, info, warn, error } from './utils/logger.js';
+import { info, error } from './utils/logger.js';
 
 const __filename = fileURLToPath(import.meta.url);
-const __dirname = join(__filename, '..');
+const __dirname = dirname(__filename);
 
 const pkg = JSON.parse(readFileSync(join(__dirname, '..', '..', 'package.json'), 'utf8'));
 const APP_VERSION = pkg.version;
 
 const app = express();
-// Читаем из переменных окружения (которые передал systemd), 
-// либо используем значения по умолчанию, если файл конфига отсутствует или пуст.
+// Читаем из переменных окружения (которые передал systemd),
+// либо используем значения по умолчанию.
 const PORT = process.env.PORT || 18080;
 const HOST = process.env.HOST || '127.0.0.1';
 const LOG_LEVEL = process.env.LOG_LEVEL || 'info';
-// const PORT = 18080;
-// const HOST = '127.0.0.1';
+void LOG_LEVEL;
 
 // Middleware
-app.use(cors());
-app.use(express.json());
+// CORS: разрешаем только локальные origin'ы (для dev-режима Vite).
+// Публичный доступ с любых сайтов к локальному root-API запрещён.
+app.use(cors({
+  origin: (origin, callback) => {
+    if (!origin) return callback(null, true); // same-origin / curl
+    const allowed = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+    return callback(null, allowed);
+  },
+}));
+app.use(express.json({ limit: '100kb' }));
 
-// Rate limiting
+// Rate limiting: применяем только к изменяющим запросам,
+// чтобы опрос устройств/логов не упирался в лимит
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 минут
-  max: 100, // максимум 100 запросов
+  max: 200, // максимум 200 изменяющих запросов
+  skip: (req) => req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS',
   message: { success: false, message: 'Слишком много запросов' },
 });
 app.use('/api/', limiter);
 
-// Статика (фронтенд после сборки)
-const frontendDist = join(__dirname, '..', '..', 'frontend', 'dist');
-if (existsSync(frontendDist)) {
+// Статика (фронтенд после сборки):
+// в пакете — <root>/frontend/dist, при запуске из исходников — <root>/dist/frontend
+const frontendCandidates = [
+  join(__dirname, '..', '..', 'frontend', 'dist'),
+  join(__dirname, '..', '..', 'dist', 'frontend'),
+];
+const frontendDist = frontendCandidates.find(p => existsSync(join(p, 'index.html')));
+if (frontendDist) {
   app.use(express.static(frontendDist));
 }
 
@@ -75,13 +89,13 @@ app.get('/api/health', (req, res) => {
 
 // Корневой маршрут (редирект на фронтенд)
 app.get('/', (req, res) => {
-  if (existsSync(join(frontendDist, 'index.html'))) {
+  if (frontendDist && existsSync(join(frontendDist, 'index.html'))) {
     res.sendFile(join(frontendDist, 'index.html'));
   } else {
     res.json({
       success: true,
       message: 'DeviceAlias-Fix API',
-    version: APP_VERSION,
+      version: APP_VERSION,
       endpoints: {
         devices: '/api/devices',
         alias: '/api/alias',

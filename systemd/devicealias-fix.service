@@ -19,8 +19,14 @@ RestartSec=5
 User=root
 
 # Безопасность: ограничиваем доступ к файловой системе (опционально, но рекомендуется для Astra Linux SE)
+# В ReadWritePaths должны входить все каталоги, куда пишут драйверы:
+#  - /var/log/devicealias-fix            — логи
+#  - /etc/devicealias-fix                — профили
+#  - /etc/udev/rules.d                   — udev-правила принтеров
+#  - /etc/sane.d/dll.aliases.d           — SANE-алиасы сканеров
+#  - /var/lib/mos-scanner-prepare        — список псевдонимов
 ProtectSystem=strict
-ReadWritePaths=/var/log/devicealias-fix /etc/devicealias-fix /etc/udev/rules.d
+ReadWritePaths=/var/log/devicealias-fix /etc/devicealias-fix /etc/udev/rules.d /etc/sane.d/dll.aliases.d /var/lib/mos-scanner-prepare
 
 [Install]
 WantedBy=multi-user.target

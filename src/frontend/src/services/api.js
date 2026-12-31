@@ -75,7 +75,7 @@ const api = {
 
   // Logs
   getLogs: (lines = 100) => request(`/logs?lines=${lines}`),
-  clearLogs: () => request('/logs/clear'),
+  clearLogs: () => request('/logs/clear', { method: 'POST' }),
 };
 
 export default api;

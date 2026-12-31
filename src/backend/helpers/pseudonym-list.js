@@ -8,11 +8,12 @@
 import {
   readFileSync,
   writeFileSync,
+  appendFileSync,
   existsSync,
   mkdirSync,
 } from 'fs';
 import { join } from 'path';
-import { log, error } from '../utils/logger.js';
+import { error } from '../utils/logger.js';
 
 const PSEUDONYM_LIST = '/var/lib/mos-scanner-prepare/pseudonym-list';
 
@@ -100,7 +101,9 @@ export function hasPseudonymEntry(ruleName) {
   try {
     if (!existsSync(PSEUDONYM_LIST)) return false;
     const content = readFileSync(PSEUDONYM_LIST, 'utf-8');
-    return content.includes(ruleName);
+    return content
+      .split('\n')
+      .some(line => line.trim().split(/\s+/)[0] === ruleName);
   } catch {
     return false;
   }

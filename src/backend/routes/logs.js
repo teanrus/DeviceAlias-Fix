@@ -1,8 +1,8 @@
 /**
  * logs.js — Роутер для просмотра логов
  *
- * GET /api/logs — последние строки логов
- * GET /api/logs/clear — очистка логов
+ * GET  /api/logs       — последние строки логов
+ * POST /api/logs/clear — очистка логов
  */
 
 import { Router } from 'express';
@@ -22,7 +22,8 @@ const router = Router();
  */
 router.get('/', (req, res) => {
   try {
-    const lines = parseInt(req.query.lines, 10) || 100;
+    const parsed = parseInt(req.query.lines, 10) || 100;
+    const lines = Math.min(Math.max(parsed, 1), 2000);
 
     if (!existsSync(LOG_FILE)) {
       return res.json({ success: true, logs: '', totalLines: 0 });
@@ -44,10 +45,10 @@ router.get('/', (req, res) => {
 });
 
 /**
- * GET /api/logs/clear
+ * POST /api/logs/clear
  * Очищает лог-файл
  */
-router.get('/clear', (req, res) => {
+router.post('/clear', (req, res) => {
   try {
     if (existsSync(LOG_FILE)) {
       writeFileSync(LOG_FILE, '', 'utf-8');

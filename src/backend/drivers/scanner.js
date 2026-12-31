@@ -19,7 +19,7 @@ import { log, error, warn, success } from '../utils/logger.js';
 
 const SANE_ALIASES_DIR = '/etc/sane.d/dll.aliases.d';
 const PSEUDONYM_LIST = '/var/lib/mos-scanner-prepare/pseudonym-list';
-const ALIAS_PREFIX = '10-da-'; // Device Alias prefix (вместо 10-msp-)
+const ALIAS_PREFIX = '10-da-'; // Device Alias prefix
 
 /**
  * @typedef {Object} ScannerDevice
@@ -29,6 +29,15 @@ const ALIAS_PREFIX = '10-da-'; // Device Alias prefix (вместо 10-msp-)
  * @property {string} [devicePath] — Путь к устройству (например, 'libusb:001:018')
  * @property {string} [driver] — Драйвер SANE (например, 'canon_dr')
  */
+
+/**
+ * Извлекает путь устройства из URI сканера (без имени драйвера)
+ * @param {string} uri
+ * @returns {string}
+ */
+function getDevicePath(uri) {
+  return String(uri || '').split(':').slice(1).join(':');
+}
 
 /**
  * Получает список всех доступных сканеров
@@ -54,7 +63,7 @@ export function getScanners() {
         const uriParts = uri.split(':');
         if (uriParts.length >= 2) {
           scanner.driver = uriParts[0];
-          scanner.devicePath = uriParts.slice(1).join(':');
+          scanner.devicePath = getDevicePath(uri);
         }
 
         // Проверяем, есть ли псевдоним
@@ -82,34 +91,32 @@ export function getScanners() {
  */
 function findScannerAlias(uri) {
   try {
-    // Ищем в pseudonym-list
-    if (existsSync(PSEUDONYM_LIST)) {
+    const devicePath = getDevicePath(uri);
+
+    // Ищем в pseudonym-list по точному совпадению пути устройства
+    if (devicePath && existsSync(PSEUDONYM_LIST)) {
       const content = readFileSync(PSEUDONYM_LIST, 'utf-8');
-      const lines = content.split('\n');
+      const lines = content.split('\n').filter(Boolean);
       for (const line of lines) {
-        if (line.includes(uri.split(':')[1])) { // matching by device path
-          const parts = line.split(/\s+/);
-          // Extract alias from filename prefix 10-da-ALIAS
-          const filename = parts[0] || '';
-          if (filename.startsWith(ALIAS_PREFIX)) {
-            return filename.slice(ALIAS_PREFIX.length);
-          }
+        const parts = line.trim().split(/\s+/);
+        if (parts.length < 2) continue;
+        const ruleName = parts[0];
+        const entryPath = parts.slice(1).join(' ');
+        if (entryPath === devicePath && ruleName.startsWith(ALIAS_PREFIX)) {
+          return ruleName.slice(ALIAS_PREFIX.length);
         }
       }
     }
 
-    // Ищем в алиасах SANE
+    // Ищем в алиасах SANE по точному вхождению URI
     if (existsSync(SANE_ALIASES_DIR)) {
       const files = readdirSync(SANE_ALIASES_DIR).filter(f => f.endsWith('.alias'));
       for (const file of files) {
+        if (!file.startsWith(ALIAS_PREFIX)) continue;
         try {
           const content = readFileSync(join(SANE_ALIASES_DIR, file), 'utf-8');
-          const aliasMatch = content.match(/alias\s+(\S+)\s+/);
-          if (aliasMatch && content.includes(uri)) {
-            const filename = file.replace('.alias', '');
-            if (filename.startsWith(ALIAS_PREFIX)) {
-              return filename.slice(ALIAS_PREFIX.length);
-            }
+          if (content.includes(uri)) {
+            return file.replace('.alias', '').slice(ALIAS_PREFIX.length);
           }
         } catch {
           // Skip unreadable files
@@ -120,6 +127,38 @@ function findScannerAlias(uri) {
     return undefined;
   } catch {
     return undefined;
+  }
+}
+
+/**
+ * Получает список всех SANE-алиасов DeviceAlias-Fix
+ * @returns {{ name: string, alias: string, path: string, content: string }[]}
+ */
+export function getScannerAliases() {
+  try {
+    if (!existsSync(SANE_ALIASES_DIR)) return [];
+    const files = readdirSync(SANE_ALIASES_DIR)
+      .filter(f => f.startsWith(ALIAS_PREFIX) && f.endsWith('.alias'))
+      .sort();
+
+    return files.map(file => {
+      const path = join(SANE_ALIASES_DIR, file);
+      let content = '';
+      try {
+        content = readFileSync(path, 'utf-8');
+      } catch {
+        // Skip unreadable files
+      }
+      return {
+        name: file.replace('.alias', ''),
+        alias: file.replace('.alias', '').slice(ALIAS_PREFIX.length),
+        path,
+        content,
+      };
+    });
+  } catch (err) {
+    error('Failed to list scanner aliases', { error: err.message });
+    return [];
   }
 }
 
@@ -137,7 +176,7 @@ export function createScannerAlias(uri, aliasName) {
 
   const aliasFile = `${ALIAS_PREFIX}${sanitized}.alias`;
   const aliasPath = join(SANE_ALIASES_DIR, aliasFile);
-  const devicePath = uri.split(':').slice(1).join(':');
+  const devicePath = getDevicePath(uri);
 
   try {
     // Создаём директорию если нет
@@ -188,10 +227,13 @@ export function removeScannerAlias(aliasName) {
       unlinkSync(aliasPath);
     }
 
-    // Удаляем из pseudonym-list
+    // Удаляем из pseudonym-list по точному имени правила
     if (existsSync(PSEUDONYM_LIST)) {
-      let content = readFileSync(PSEUDONYM_LIST, 'utf-8');
-      const lines = content.split('\n').filter(line => !line.includes(ALIAS_PREFIX + sanitized));
+      const content = readFileSync(PSEUDONYM_LIST, 'utf-8');
+      const lines = content.split('\n').filter(line => {
+        const parts = line.trim().split(/\s+/);
+        return parts[0] !== `${ALIAS_PREFIX}${sanitized}`;
+      });
       writeFileSync(PSEUDONYM_LIST, lines.join('\n') + '\n', 'utf-8');
     }
 

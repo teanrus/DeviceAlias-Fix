@@ -1,12 +1,12 @@
 # DeviceAlias-Fix
 
-[![Version](https://img.shields.io/badge/Version-1.12.4-blue?style=for-the-badge)](https://github.com/teanrus/DeviceAlias-Fix/releases)
+[![Version](https://img.shields.io/badge/Version-2.0.1-blue?style=for-the-badge)](https://github.com/teanrus/DeviceAlias-Fix/releases)
 [![Package](https://img.shields.io/badge/Package-.deb-orange?style=for-the-badge)](https://ru.wikipedia.org/wiki/Deb_(формат_файлов)?ysclid=my8amx1k3f188768101)
 [![Platform](https://img.shields.io/badge/OS-Astra_Linux_SE_1.8-red?style=for-the-badge)](https://astralinux.ru/)
 ![Stack](https://img.shields.io/badge/Stack-Node.js_+_React-cyan?style=for-the-badge)
 [![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
 
-![banner](assets/devicealias-fix.png)
+![banner](assets/devicealias-fix-banner.png)
 
 **DeviceAlias-Fix** — локальное веб-приложение для автоматического назначения постоянных псевдонимов USB-сканерам и USB-принтерам. После настройки устройство всегда доступно по фиксированному имени, независимо от шины, номера устройства или статуса (спящий режим, переподключение).
 
@@ -106,6 +106,13 @@ sudo npm start
 ```
 
 После настройки откройте в браузере: `http://localhost:18080`
+
+### Проверка исходников
+
+```bash
+npm test       # smoke-тесты (node --test)
+npm run lint   # ESLint
+```
 
 ---
 

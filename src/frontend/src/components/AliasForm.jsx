@@ -26,7 +26,7 @@ function AliasForm() {
   };
 
   const validateAlias = (name) => {
-    if (name === 'auto') {
+    if (name.toLowerCase() === 'auto') {
       setValidation('');
       return;
     }
@@ -46,7 +46,7 @@ function AliasForm() {
       return;
     }
 
-    if (aliasName !== 'auto' && !/^[A-Za-z0-9_]{3,32}$/.test(aliasName)) {
+    if (aliasName.toLowerCase() !== 'auto' && !/^[A-Za-z0-9_]{3,32}$/.test(aliasName)) {
       setResult({ type: 'error', message: 'Недопустимое имя псевдонима' });
       return;
     }
@@ -115,11 +115,13 @@ function AliasForm() {
               placeholder="auto — автоматическое назначение"
               value={aliasName}
               onChange={(e) => {
-                setAliasName(e.target.value.toUpperCase());
-                validateAlias(e.target.value);
+                const value = e.target.value;
+                const next = value.toLowerCase() === 'auto' ? 'auto' : value.toUpperCase();
+                setAliasName(next);
+                validateAlias(next);
               }}
               maxLength={32}
-              pattern="[A-Za-z0-9_]{3,32}"
+              pattern="([Aa][Uu][Tt][Oo]|[A-Za-z0-9_]{3,32})"
               required
             />
             <div className="form-hint">

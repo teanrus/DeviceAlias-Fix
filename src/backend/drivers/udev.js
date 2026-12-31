@@ -27,6 +27,18 @@ const DEVICE_ALIAS_PREFIX = '10-da-';
  */
 
 /**
+ * Экранирует строковое значение для подстановки в udev-правило
+ * @param {string} value
+ * @returns {string}
+ */
+function escapeUdevValue(value) {
+  return String(value)
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/[\r\n]/g, '');
+}
+
+/**
  * Получает список всех правил DeviceAlias-Fix
  * @returns {UdevRule[]}
  */
@@ -64,10 +76,10 @@ export function getUdevRules() {
  * Создаёт udev-правило для USB-устройства
  * @param {Object} params
  * @param {string} params.alias — Имя псевдонима
- * @param {string} params.vid — Vendor ID
- * @param {string} params.pid — Product ID
+ * @param {string} params.vid — Vendor ID (4 hex-символа)
+ * @param {string} params.pid — Product ID (4 hex-символа)
  * @param {string} [params.serial] — Serial number (опционально)
- * @param {string} [params.symlink] — Имя символической ссылки (по умолчанию alias)
+ * @param {string} [params.symlink] — Полный путь симлинка (по умолчанию `devicealias/<alias>`)
  * @param {string} [params.deviceType] — Тип устройства: 'scanner' | 'printer' | 'generic'
  * @returns {{ success: boolean, message: string, path?: string }}
  */
@@ -77,9 +89,15 @@ export function createUdevRule({ alias, vid, pid, serial, symlink, deviceType = 
     return { success: false, message: 'Недопустимое имя псевдонима' };
   }
 
+  const normalizedVid = String(vid || '').toLowerCase();
+  const normalizedPid = String(pid || '').toLowerCase();
+  if (!/^[0-9a-f]{4}$/.test(normalizedVid) || !/^[0-9a-f]{4}$/.test(normalizedPid)) {
+    return { success: false, message: 'Некорректные VID/PID устройства' };
+  }
+
   const ruleFile = `${DEVICE_ALIAS_PREFIX}${sanitized}.rules`;
   const rulePath = join(UDEV_RULES_DIR, ruleFile);
-  const linkName = symlink || sanitized;
+  const linkName = symlink || `devicealias/${sanitized}`;
 
   try {
     // Создаём директорию если нет
@@ -91,20 +109,20 @@ export function createUdevRule({ alias, vid, pid, serial, symlink, deviceType = 
     let rule = `# DeviceAlias-Fix: ${sanitized}\n`;
     rule += `# Type: ${deviceType}\n`;
     rule += `# Generated: ${new Date().toISOString()}\n`;
-    rule += `SUBSYSTEM=="usb", ATTR{idVendor}=="${vid.toLowerCase()}", ATTR{idProduct}=="${pid.toLowerCase()}",`;
+    rule += `SUBSYSTEM=="usb", ATTR{idVendor}=="${normalizedVid}", ATTR{idProduct}=="${normalizedPid}",`;
 
     if (serial) {
-      rule += ` ATTR{serial}=="${serial}",`;
+      rule += ` ATTR{serial}=="${escapeUdevValue(serial)}",`;
     }
 
-    rule += ` SYML+="devicealias/${linkName}"\n`;
+    rule += ` SYMLINK+="${escapeUdevValue(linkName)}"\n`;
 
     writeFileSync(rulePath, rule, 'utf-8');
 
     // Применяем правила
     reloadUdevRules();
 
-    success(`udev rule created: ${sanitized}`, { vid, pid, serial, deviceType });
+    success(`udev rule created: ${sanitized}`, { vid: normalizedVid, pid: normalizedPid, serial, deviceType });
     return { success: true, message: `Правило udev создано`, path: rulePath };
   } catch (err) {
     error('Failed to create udev rule', { error: err.message });

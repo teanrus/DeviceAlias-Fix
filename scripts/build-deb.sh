@@ -59,6 +59,9 @@ npm ci || npm install
 # Это гарантирует правильный контекст и наличие всех инструментов
 npm run build:frontend
 
+# Удаляем devDependencies (React, Vite, ESLint и т.д.) — в пакете они не нужны
+npm prune --omit=dev
+
 # Создание директорий пакета
 mkdir -p \
     "$PACKAGE_ROOT/DEBIAN" \

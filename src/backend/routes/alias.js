@@ -10,7 +10,7 @@
 import { Router } from 'express';
 import { assignAlias, removeAlias } from '../helpers/alias-manager.js';
 import { getUdevRules } from '../drivers/udev.js';
-import { sanitizeAlias } from '../drivers/scanner.js';
+import { sanitizeAlias, getScannerAliases } from '../drivers/scanner.js';
 import { log } from '../utils/logger.js';
 
 const router = Router();
@@ -66,7 +66,7 @@ router.post('/remove', (req, res) => {
 /**
  * POST /api/alias/manual
  * Ручное назначение псевдонима (валидация на бэкенде)
- * Body: { deviceId, aliasName }
+ * Body: { deviceId, aliasName } — aliasName может быть 'auto'
  */
 router.post('/manual', (req, res) => {
   const { deviceId, aliasName } = req.body;
@@ -78,8 +78,10 @@ router.post('/manual', (req, res) => {
     });
   }
 
-  // Валидация имени
-  const validated = sanitizeAlias(aliasName);
+  // Специальное значение 'auto' (без учёта регистра) — автогенерация имени
+  const isAuto = String(aliasName).trim().toLowerCase() === 'auto';
+  const validated = isAuto ? 'auto' : sanitizeAlias(aliasName);
+
   if (!validated) {
     return res.status(400).json({
       success: false,
@@ -98,12 +100,13 @@ router.post('/manual', (req, res) => {
 
 /**
  * GET /api/alias/list
- * Возвращает список всех назначенных псевдонимов
+ * Возвращает список всех назначенных псевдонимов (udev-правила и SANE-алиасы)
  */
 router.get('/list', (req, res) => {
   try {
     const rules = getUdevRules();
-    res.json({ success: true, rules });
+    const scannerAliases = getScannerAliases();
+    res.json({ success: true, rules, scannerAliases });
   } catch (err) {
     log('error', 'Failed to list aliases', { error: err.message });
     res.status(500).json({ success: false, message: err.message });
