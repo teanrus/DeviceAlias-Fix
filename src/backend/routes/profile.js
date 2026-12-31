@@ -18,10 +18,52 @@ import {
 } from 'fs';
 import { join } from 'path';
 import { assignAlias } from '../helpers/alias-manager.js';
+import { sanitizeAlias } from '../drivers/udev.js';
 import { log } from '../utils/logger.js';
 
 const PROFILES_DIR = '/etc/devicealias-fix/profiles';
 const PROFILES_FILE = join(PROFILES_DIR, 'profiles.json');
+
+/**
+ * Проверяет и нормализует список устройств профиля
+ * @param {unknown} input
+ * @returns {{ devices?: { deviceId: string, aliasName: string }[], error?: string }}
+ */
+function normalizeProfileDevices(input) {
+  if (!Array.isArray(input)) {
+    return { error: 'Поле devices должно быть массивом' };
+  }
+  if (input.length > 500) {
+    return { error: 'Слишком много устройств в профиле (максимум 500)' };
+  }
+
+  const devices = [];
+  for (const raw of input) {
+    if (!raw || typeof raw !== 'object') {
+      return { error: 'Некорректная запись устройства в профиле' };
+    }
+    const deviceId = typeof raw.deviceId === 'string' ? raw.deviceId.trim() : '';
+    if (!deviceId) {
+      return { error: 'У устройства в профиле отсутствует deviceId' };
+    }
+
+    const aliasRaw = raw.aliasName === undefined || raw.aliasName === null
+      ? 'auto'
+      : String(raw.aliasName).trim();
+    if (!aliasRaw) {
+      return { error: 'Пустое имя псевдонима в профиле' };
+    }
+    const isAuto = aliasRaw.toLowerCase() === 'auto';
+    const aliasName = isAuto ? 'auto' : sanitizeAlias(aliasRaw);
+    if (!aliasName) {
+      return { error: `Недопустимое имя псевдонима в профиле: ${aliasRaw}` };
+    }
+
+    devices.push({ deviceId, aliasName });
+  }
+
+  return { devices };
+}
 
 // Инициализируем файл профилей если нет
 function ensureProfilesFile() {
@@ -97,13 +139,16 @@ router.post('/', (req, res) => {
   try {
     const profiles = loadProfiles();
     const body = req.body && typeof req.body === 'object' ? req.body : {};
-    const devices = Array.isArray(body.devices) ? body.devices : [];
+    const normalized = normalizeProfileDevices(body.devices === undefined ? [] : body.devices);
+    if (normalized.error) {
+      return res.status(400).json({ success: false, message: normalized.error });
+    }
 
     const now = new Date().toISOString();
     const newProfile = {
       name: typeof body.name === 'string' ? body.name : '',
       description: typeof body.description === 'string' ? body.description : '',
-      devices,
+      devices: normalized.devices,
       id: `profile_${Date.now()}`,
       createdAt: now,
       updatedAt: now,
@@ -135,6 +180,14 @@ router.put('/:id', (req, res) => {
     const body = req.body && typeof req.body === 'object' ? { ...req.body } : {};
     delete body.id;
     delete body.createdAt;
+
+    if (body.devices !== undefined) {
+      const normalized = normalizeProfileDevices(body.devices);
+      if (normalized.error) {
+        return res.status(400).json({ success: false, message: normalized.error });
+      }
+      body.devices = normalized.devices;
+    }
 
     profiles[index] = {
       ...profiles[index],
@@ -186,7 +239,12 @@ router.post('/:id/apply', (req, res) => {
     }
 
     const results = [];
-    for (const device of profile.devices || []) {
+    const profileDevices = Array.isArray(profile.devices) ? profile.devices : [];
+    for (const device of profileDevices) {
+      if (!device || typeof device !== 'object' || typeof device.deviceId !== 'string') {
+        results.push({ deviceId: null, success: false, message: 'Некорректная запись устройства в профиле' });
+        continue;
+      }
       const result = assignAlias(device.deviceId, device.aliasName || 'auto');
       results.push({ deviceId: device.deviceId, ...result });
     }

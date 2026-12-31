@@ -55,7 +55,10 @@ function AliasForm() {
     setResult(null);
 
     try {
-      const data = await api.manualAssign(selectedDevice, aliasName);
+      const isAuto = aliasName.trim().toLowerCase() === 'auto';
+      const data = isAuto
+        ? await api.assignAlias(selectedDevice, 'auto')
+        : await api.manualAssign(selectedDevice, aliasName);
       setResult({ type: 'success', message: data.message });
       setAliasName('auto');
       loadDevices();

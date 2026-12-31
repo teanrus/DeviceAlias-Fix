@@ -21,7 +21,7 @@ import logsRouter from './routes/logs.js';
 
 // Утилиты
 import { detectDistro } from './utils/distro.js';
-import { info, error } from './utils/logger.js';
+import { info, warn, error } from './utils/logger.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -37,17 +37,44 @@ const HOST = process.env.HOST || '127.0.0.1';
 const LOG_LEVEL = process.env.LOG_LEVEL || 'info';
 void LOG_LEVEL;
 
+const LOOPBACK_HOSTS = ['127.0.0.1', 'localhost', '::1'];
+const IS_LOOPBACK_BIND = LOOPBACK_HOSTS.includes(String(HOST).toLowerCase());
+const LOCAL_ORIGIN_RE = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
+
 // Middleware
 // CORS: разрешаем только локальные origin'ы (для dev-режима Vite).
 // Публичный доступ с любых сайтов к локальному root-API запрещён.
 app.use(cors({
   origin: (origin, callback) => {
     if (!origin) return callback(null, true); // same-origin / curl
-    const allowed = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
-    return callback(null, allowed);
+    return callback(null, LOCAL_ORIGIN_RE.test(origin));
   },
 }));
 app.use(express.json({ limit: '100kb' }));
+
+// Защита от DNS rebinding: при прослушивании loopback принимаем только
+// запросы с локальным заголовком Host
+app.use((req, res, next) => {
+  if (!IS_LOOPBACK_BIND) return next();
+  const hostHeader = String(req.headers.host || '')
+    .replace(/:\d+$/, '')
+    .replace(/^\[|\]$/g, '')
+    .toLowerCase();
+  if (hostHeader && !LOOPBACK_HOSTS.includes(hostHeader)) {
+    return res.status(403).json({ success: false, message: 'Недопустимый заголовок Host' });
+  }
+  return next();
+});
+
+// Защита изменяющих запросов: разрешаем только локальный Origin
+app.use('/api/', (req, res, next) => {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+  const origin = req.headers.origin;
+  if (origin && !LOCAL_ORIGIN_RE.test(origin)) {
+    return res.status(403).json({ success: false, message: 'Запрещённый источник запроса' });
+  }
+  return next();
+});
 
 // Rate limiting: применяем только к изменяющим запросам,
 // чтобы опрос устройств/логов не упирался в лимит
@@ -119,6 +146,17 @@ app.use((err, req, res, _next) => {
 // Запуск сервера
 async function start() {
   const distro = detectDistro();
+
+  // Не разрешаем привязку к внешнему интерфейсу без явного разрешения:
+  // API не имеет аутентификации и работает с правами root
+  if (!IS_LOOPBACK_BIND && process.env.ALLOW_EXTERNAL !== '1') {
+    error(`Отказ запуска на внешнем интерфейсе ${HOST}: API не имеет аутентификации. ` +
+      'Задайте HOST=127.0.0.1 или явно установите ALLOW_EXTERNAL=1.');
+    process.exit(1);
+  }
+  if (!IS_LOOPBACK_BIND) {
+    warn(`Служба слушает внешний интерфейс ${HOST} без аутентификации!`);
+  }
 
   info('='.repeat(50));
   info(`DeviceAlias-Fix v${APP_VERSION}`);

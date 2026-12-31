@@ -87,6 +87,12 @@ function DeviceList({ devices, loading, lastRefresh, onRefresh }) {
                   </span>
                 </div>
               )}
+              {device.serial && (
+                <div className="device-info-row">
+                  <span className="device-info-label">Серийный №</span>
+                  <span className="device-info-value">{device.serial}</span>
+                </div>
+              )}
               {device.hasAlias && (
                 <div className="device-info-row">
                   <span className="device-info-label">Псевдоним</span>

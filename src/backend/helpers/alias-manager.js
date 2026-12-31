@@ -76,15 +76,45 @@ function getUsbKeyFromSanePath(devicePath) {
 }
 
 /**
+ * Формирует стабильный идентификатор устройства на основе
+ * VID/PID/серийного номера (а если их нет — резервного признака)
+ * @param {string} prefix
+ * @param {{ vid?: string, pid?: string, serial?: string } | null} identity
+ * @param {string} fallback
+ * @returns {string}
+ */
+function buildStableId(prefix, identity, fallback) {
+  const clean = (value) => String(value || '').replace(/[^a-zA-Z0-9_-]/g, '_');
+  if (identity && identity.vid && identity.pid) {
+    const tail = identity.serial || fallback;
+    return clean(`${prefix}_${identity.vid}_${identity.pid}_${tail}`);
+  }
+  return clean(`${prefix}_${fallback}`);
+}
+
+/**
  * Получает полный список всех устройств (сканеры + принтеры)
  * @returns {Device[]}
  */
 export function getAllDevices() {
   const devices = [];
   let idCounter = 1;
+  const usedIds = new Set();
 
   const seenUsbKeys = new Set();
   const seenPrinterIdentities = new Set();
+
+  const pushDevice = (device) => {
+    let id = device.id;
+    if (usedIds.has(id)) {
+      id = `${id}_${idCounter}`;
+    }
+    while (usedIds.has(id)) {
+      id = `${id}_${idCounter++}`;
+    }
+    usedIds.add(id);
+    devices.push({ ...device, id });
+  };
 
   // Сканеры
   const scanners = getScanners();
@@ -92,13 +122,20 @@ export function getAllDevices() {
     const usbKey = getUsbKeyFromSanePath(scanner.devicePath);
     if (usbKey) seenUsbKeys.add(usbKey);
 
-    devices.push({
-      id: `scanner-${idCounter++}`,
+    const identity = scanner.vid && scanner.pid
+      ? { vid: scanner.vid, pid: scanner.pid, serial: scanner.serial }
+      : null;
+
+    pushDevice({
+      id: buildStableId('scanner', identity, scanner.devicePath || scanner.uri),
       type: 'scanner',
       name: scanner.name,
       uri: scanner.uri,
       devicePath: scanner.devicePath,
       alias: scanner.alias,
+      vid: scanner.vid,
+      pid: scanner.pid,
+      serial: scanner.serial,
       hasAlias: !!scanner.alias,
     });
   }
@@ -114,15 +151,16 @@ export function getAllDevices() {
       seenPrinterIdentities.add(`${identity.vid}:${identity.pid}:`);
     }
 
-    devices.push({
-      id: `printer-${idCounter++}`,
+    pushDevice({
+      id: buildStableId('printer', identity, printer.name || printer.devicePath || printer.uri),
       type: 'printer',
       name: printer.description || printer.name,
       uri: printer.uri,
       devicePath: printer.devicePath,
       alias: printer.alias,
-      vid: printer.vid,
-      pid: printer.pid,
+      vid: printer.vid || identity?.vid,
+      pid: printer.pid || identity?.pid,
+      serial: identity?.serial,
       hasAlias: !!printer.alias,
     });
   }
@@ -138,6 +176,9 @@ export function getAllDevices() {
     const isPrinter = isUsbPrinter(usb, details);
 
     if (!isScanner && !isPrinter) continue;
+    // Неоднозначное устройство (подходит и под сканер, и под принтер)
+    // не назначаем автоматически — оно должно определяться через SANE/CUPS
+    if (isScanner && isPrinter) continue;
 
     if (isPrinter) {
       const serialKey = `${usb.vid}:${usb.pid}:${details?.serial || ''}`;
@@ -148,14 +189,16 @@ export function getAllDevices() {
       seenPrinterIdentities.add(serialKey);
     }
 
-    devices.push({
-      id: `usb-${idCounter++}`,
-      type: isScanner ? 'scanner' : 'printer',
+    const type = isScanner ? 'scanner' : 'printer';
+    pushDevice({
+      id: buildStableId(type, { vid: usb.vid, pid: usb.pid, serial: details?.serial }, `${usbKey}`),
+      type,
       name: usb.manufacturer ? `${usb.manufacturer} ${usb.product || ''}`.trim() : usb.product || `${usb.vid}:${usb.pid}`,
       uri: usb.device,
       devicePath: usb.device,
       vid: usb.vid,
       pid: usb.pid,
+      serial: details?.serial,
       alias: undefined,
       hasAlias: false,
     });
@@ -198,6 +241,10 @@ export function assignAlias(deviceId, aliasName) {
   const normalized = requested.toUpperCase();
   if (!/^[A-Z0-9_]{3,32}$/.test(normalized)) {
     return { success: false, message: 'Недопустимое имя: только латиница, цифры, подчёркивание (3-32 символа)' };
+  }
+
+  if (isAliasTaken(normalized)) {
+    return { success: false, message: `Псевдоним "${normalized}" уже используется` };
   }
 
   switch (device.type) {

@@ -146,34 +146,44 @@ function parseUsbVerbose(output) {
 }
 
 /**
- * Проверяет, является ли устройство сканером по классу USB
+ * Проверяет, является ли устройство сканером по классу USB.
+ * Если классы интерфейсов известны, решение принимается по ним;
+ * VID используется только как резервный признак.
  * @param {UsbDevice} device
  * @param {object} [details] — Подробности из lsusb -v (могут отсутствовать без root)
  * @returns {boolean}
  */
 export function isUsbScanner(device, details) {
-  // Класс 0x0B — сканер
-  if (details?.interfaceClasses?.includes(0x0B) || details?.deviceClass === 0x0B) {
-    return true;
+  const classes = details?.interfaceClasses;
+  if (Array.isArray(classes) && classes.length > 0) {
+    return classes.includes(0x0B);
+  }
+  if (details?.deviceClass) {
+    return details.deviceClass === 0x0B;
   }
 
-  // Проверяем по VID для известных сканеров
+  // Резервный путь (нет подробностей): VID известных производителей
   return SCANNER_VIDS.includes(String(device.vid || '').toLowerCase());
 }
 
 /**
- * Проверяет, является ли устройство принтером по классу USB
+ * Проверяет, является ли устройство принтером по классу USB.
+ * Если классы интерфейсов известны, решение принимается по ним;
+ * VID используется только как резервный признак.
  * @param {UsbDevice} device
  * @param {object} [details] — Подробности из lsusb -v (могут отсутствовать без root)
  * @returns {boolean}
  */
 export function isUsbPrinter(device, details) {
-  // Класс 0x07 — принтер
-  if (details?.interfaceClasses?.includes(0x07) || details?.deviceClass === 0x07) {
-    return true;
+  const classes = details?.interfaceClasses;
+  if (Array.isArray(classes) && classes.length > 0) {
+    return classes.includes(0x07);
+  }
+  if (details?.deviceClass) {
+    return details.deviceClass === 0x07;
   }
 
-  // Проверяем по VID для известных принтеров
+  // Резервный путь (нет подробностей): VID известных производителей
   return PRINTER_VIDS.includes(String(device.vid || '').toLowerCase());
 }
 
@@ -192,6 +202,38 @@ function readUsbAttr(dir, name) {
 }
 
 /**
+ * Перечисляет USB-устройства из sysfs с их атрибутами
+ * @returns {{ vid: string, pid: string, serial: string, busnum: string, devnum: string, manufacturer: string, product: string }[]}
+ */
+function listUsbSysfsDevices() {
+  let dirs = [];
+  try {
+    dirs = readdirSync(USB_SYSFS);
+  } catch {
+    return [];
+  }
+
+  const result = [];
+  for (const dirName of dirs) {
+    const dir = join(USB_SYSFS, dirName);
+    const vid = readUsbAttr(dir, 'idVendor').toLowerCase();
+    const pid = readUsbAttr(dir, 'idProduct').toLowerCase();
+    if (!/^[0-9a-f]{4}$/.test(vid) || !/^[0-9a-f]{4}$/.test(pid)) continue;
+
+    result.push({
+      vid,
+      pid,
+      serial: readUsbAttr(dir, 'serial'),
+      busnum: readUsbAttr(dir, 'busnum'),
+      devnum: readUsbAttr(dir, 'devnum'),
+      manufacturer: readUsbAttr(dir, 'manufacturer'),
+      product: readUsbAttr(dir, 'product'),
+    });
+  }
+  return result;
+}
+
+/**
  * Нормализует строку для сравнения производителя/модели
  * @param {string} value
  * @returns {string}
@@ -200,6 +242,29 @@ function normalizeText(value) {
   return String(value || '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '');
+}
+
+/**
+ * Определяет USB-идентификаторы устройства по номеру шины/устройства
+ * (например, из пути SANE `libusb:001:018`).
+ * @param {string} bus — Номер шины (например, '001')
+ * @param {string} device — Номер устройства (например, '018')
+ * @returns {{ vid: string, pid: string, serial?: string } | null}
+ */
+export function getUsbIdentityByBusDevice(bus, device) {
+  const wantedBus = parseInt(bus, 10);
+  const wantedDev = parseInt(device, 10);
+  if (Number.isNaN(wantedBus) || Number.isNaN(wantedDev)) return null;
+
+  for (const usb of listUsbSysfsDevices()) {
+    if (parseInt(usb.busnum, 10) !== wantedBus || parseInt(usb.devnum, 10) !== wantedDev) continue;
+    return {
+      vid: usb.vid,
+      pid: usb.pid,
+      serial: usb.serial || undefined,
+    };
+  }
+  return null;
 }
 
 /**
@@ -220,58 +285,40 @@ export function getPrinterUsbIdentity(uri) {
   const [pathPart, queryPart = ''] = raw.split('?');
   const query = new URLSearchParams(queryPart);
 
-  let vid = (query.get('vendor') || '').replace(/^0x/i, '').toLowerCase();
-  let pid = (query.get('product') || '').replace(/^0x/i, '').toLowerCase();
+  const rawVid = (query.get('vendor') || '').replace(/^0x/i, '').toLowerCase();
+  const rawPid = (query.get('product') || '').replace(/^0x/i, '').toLowerCase();
   const querySerial = query.get('serial') || undefined;
 
   const [vendorName = '', productName = ''] = pathPart.split('/');
-  const wantedVid = /^[0-9a-f]{4}$/.test(vid) ? vid : '';
-  const wantedPid = /^[0-9a-f]{4}$/.test(pid) ? pid : '';
+  const wantedVid = /^[0-9a-f]{4}$/.test(rawVid) ? rawVid : '';
+  const wantedPid = /^[0-9a-f]{4}$/.test(rawPid) ? rawPid : '';
 
   // Ищем устройство в sysfs
-  let dirs = [];
-  try {
-    dirs = readdirSync(USB_SYSFS);
-  } catch {
-    dirs = [];
-  }
-
-  for (const dirName of dirs) {
-    const dir = join(USB_SYSFS, dirName);
-    const devVid = readUsbAttr(dir, 'idVendor').toLowerCase();
-    const devPid = readUsbAttr(dir, 'idProduct').toLowerCase();
-    if (!/^[0-9a-f]{4}$/.test(devVid) || !/^[0-9a-f]{4}$/.test(devPid)) continue;
-
-    const devSerial = readUsbAttr(dir, 'serial');
-    const devManufacturer = readUsbAttr(dir, 'manufacturer');
-    const devProduct = readUsbAttr(dir, 'product');
-
-    if (wantedVid && wantedPid && (devVid !== wantedVid || devPid !== wantedPid)) continue;
+  for (const dev of listUsbSysfsDevices()) {
+    if (wantedVid && wantedPid && (dev.vid !== wantedVid || dev.pid !== wantedPid)) continue;
 
     let matched = false;
-    if (querySerial && devSerial) {
-      matched = devSerial === querySerial;
-    } else if (querySerial && !devSerial) {
-      matched = false;
+    if (querySerial) {
+      matched = dev.serial === querySerial;
     } else if (vendorName || productName) {
       matched =
-        normalizeText(devManufacturer) === normalizeText(vendorName) &&
-        normalizeText(devProduct) === normalizeText(productName);
+        normalizeText(dev.manufacturer) === normalizeText(vendorName) &&
+        normalizeText(dev.product) === normalizeText(productName);
       // Некоторые устройства отдают только одно из полей
       if (!matched) {
         matched =
-          Boolean(normalizeText(devProduct)) &&
-          normalizeText(devProduct) === normalizeText(productName) &&
-          (!normalizeText(devManufacturer) || normalizeText(devManufacturer) === normalizeText(vendorName));
+          Boolean(normalizeText(dev.product)) &&
+          normalizeText(dev.product) === normalizeText(productName) &&
+          (!normalizeText(dev.manufacturer) || normalizeText(dev.manufacturer) === normalizeText(vendorName));
       }
     }
 
     if (!matched) continue;
 
     return {
-      vid: devVid,
-      pid: devPid,
-      serial: querySerial || devSerial || undefined,
+      vid: dev.vid,
+      pid: dev.pid,
+      serial: querySerial || dev.serial || undefined,
     };
   }
 

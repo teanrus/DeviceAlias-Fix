@@ -16,6 +16,8 @@ import {
 } from 'fs';
 import { join } from 'path';
 import { log, error, warn, success } from '../utils/logger.js';
+import { createUdevRule, removeUdevRule } from './udev.js';
+import { getUsbIdentityByBusDevice } from './usb.js';
 
 const SANE_ALIASES_DIR = '/etc/sane.d/dll.aliases.d';
 const PSEUDONYM_LIST = '/var/lib/mos-scanner-prepare/pseudonym-list';
@@ -37,6 +39,17 @@ const ALIAS_PREFIX = '10-da-'; // Device Alias prefix
  */
 function getDevicePath(uri) {
   return String(uri || '').split(':').slice(1).join(':');
+}
+
+/**
+ * Извлекает номер шины и устройства USB из пути SANE
+ * @param {string} devicePath
+ * @returns {{ bus: string, device: string } | null}
+ */
+function getBusDevice(devicePath) {
+  const match = String(devicePath || '').match(/libusb:(\d+):(\d+)/);
+  if (!match) return null;
+  return { bus: match[1], device: match[2] };
 }
 
 /**
@@ -64,6 +77,17 @@ export function getScanners() {
         if (uriParts.length >= 2) {
           scanner.driver = uriParts[0];
           scanner.devicePath = getDevicePath(uri);
+        }
+
+        // Определяем USB-идентификаторы (VID/PID/serial) для стабильной идентификации
+        const busDevice = getBusDevice(scanner.devicePath);
+        if (busDevice) {
+          const identity = getUsbIdentityByBusDevice(busDevice.bus, busDevice.device);
+          if (identity) {
+            scanner.vid = identity.vid;
+            scanner.pid = identity.pid;
+            scanner.serial = identity.serial;
+          }
         }
 
         // Проверяем, есть ли псевдоним
@@ -192,6 +216,26 @@ export function createScannerAlias(uri, aliasName) {
     ensurePseudonymList();
     appendFileSync(PSEUDONYM_LIST, `${ALIAS_PREFIX}${sanitized} ${devicePath}\n`, 'utf-8');
 
+    // Создаём udev-правило для стабильной символической ссылки /dev/devicealias/<ALIAS>
+    const busDevice = getBusDevice(devicePath);
+    const identity = busDevice
+      ? getUsbIdentityByBusDevice(busDevice.bus, busDevice.device)
+      : null;
+    if (identity) {
+      const udevResult = createUdevRule({
+        alias: sanitized,
+        vid: identity.vid,
+        pid: identity.pid,
+        serial: identity.serial,
+        deviceType: 'scanner',
+      });
+      if (!udevResult.success) {
+        warn('Could not create udev rule for scanner', { alias: sanitized, message: udevResult.message });
+      }
+    } else {
+      warn('Could not determine USB identity for scanner', { uri, alias: sanitized });
+    }
+
     // Перезагружаем правила udev
     try {
       execSync('udevadm control --reload-rules 2>/dev/null', { stdio: 'pipe' });
@@ -226,6 +270,9 @@ export function removeScannerAlias(aliasName) {
     if (existsSync(aliasPath)) {
       unlinkSync(aliasPath);
     }
+
+    // Удаляем udev-правило (если создавалось)
+    removeUdevRule(sanitized);
 
     // Удаляем из pseudonym-list по точному имени правила
     if (existsSync(PSEUDONYM_LIST)) {

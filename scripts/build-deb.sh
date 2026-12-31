@@ -123,6 +123,7 @@ Priority: optional
 Architecture: all
 Maintainer: Tyan Ruslan <teanrus@gmail.com>
 Depends: nodejs (>= 18.0.0), libsane1, sane-utils, udev, libusb-1.0-0
+Recommends: cups, cups-client
 Description: Универсальный инструмент назначения постоянных псевдонимов USB-устройствам
  Назначение постоянных псевдонимов для сканеров (SANE) и принтеров (CUPS).
  Поддержка Astra Linux и других DEB-дистрибутивов.
@@ -172,6 +173,15 @@ cat > "$PACKAGE_ROOT/DEBIAN/postrm" << 'EOF'
 set -e
 systemctl disable devicealias-fix.service 2>/dev/null || true
 systemctl daemon-reload 2>/dev/null || true
+
+# При полном удалении (purge) очищаем только созданные приложением файлы
+if [ "$1" = "purge" ]; then
+    rm -f /etc/udev/rules.d/10-da-*.rules
+    rm -f /etc/sane.d/dll.aliases.d/10-da-*.alias
+    rm -rf /etc/devicealias-fix
+    rm -rf /var/log/devicealias-fix
+    udevadm control --reload-rules 2>/dev/null || true
+fi
 EOF
 chmod 755 "$PACKAGE_ROOT/DEBIAN/postrm"
 
