@@ -1,11 +1,11 @@
 # DeviceAlias-Fix
 
-![banner](assets/devicealias-fix-banner.png)
-
 [![Version](https://img.shields.io/badge/Version-2.0.3-green?style=for-the-badge)](https://github.com/teanrus/DeviceAlias-Fix/releases)
 [![Package](https://img.shields.io/badge/Package-deb_|_rpm-orange?style=for-the-badge)](https://github.com/teanrus/DeviceAlias-Fix/releases)
 ![Platform: Astra Linux SE 1.8](https://img.shields.io/badge/OS-ALSE_1.8_|_%D0%A0%D0%95%D0%94_%D0%9E%D0%A1_7.3%2F8%2B-red?style=for-the-badge)
 ![Stack](https://img.shields.io/badge/Stack-Node.js_+_React-cyan?style=for-the-badge)
+
+![banner](assets/devicealias-fix-banner.png)
 
 **DeviceAlias-Fix** — локальное веб-приложение для автоматического назначения постоянных псевдонимов USB-оборудованию: сканерам, принтерам, накопителям, UART-адаптерам и другим USB-устройствам. Поддерживаются Astra Linux SE (DEB) и РЕД ОС 7.3/8+ (RPM). После настройки устройство всегда доступно по фиксированному имени, независимо от шины, номера устройства или статуса (спящий режим, переподключение).
 
